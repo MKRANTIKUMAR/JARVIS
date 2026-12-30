@@ -1,0 +1,16 @@
+Start JARVIS from PowerShell
+
+Set-Location C:\JARVIS
+.\venv\Scripts\python.exe main.py
+
+F9   Voice mode. Say "Hey Jarvis, check battery."
+F10  Text mode. Type commands without the wake phrase.
+F12  Stop JARVIS.
+
+Say "Hey Jarvis, yes" to confirm a voice action. Say "no" to cancel.
+
+Open source files in Notepad
+
+notepad tools.py
+
+notepad main.py

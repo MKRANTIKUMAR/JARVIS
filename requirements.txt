@@ -1,0 +1,13 @@
+# Direct runtime dependencies tested with Python 3.11 on Windows
+keyboard==0.13.5
+ollama==0.6.2
+pyttsx3==2.99
+numpy==2.4.6
+SoundCard==0.4.6
+faster-whisper==1.2.1
+psutil==7.2.2
+pycaw==20260927
+comtypes==1.4.16
+screen-brightness-control==0.27.2
+Pillow==12.3.0
+ddgs==9.16.0

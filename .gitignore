@@ -1,0 +1,10 @@
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+whisper_cache/
+.env
+desktop.ini
+.pytest_cache/
+*.sqlite3*
+*_backup.py
