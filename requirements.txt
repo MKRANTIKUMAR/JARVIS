@@ -8,6 +8,7 @@ faster-whisper==1.2.1
 psutil==7.2.2
 pycaw==20260927
 comtypes==1.4.16
+pywin32==312
 screen-brightness-control==0.27.2
 Pillow==12.3.0
 ddgs==9.16.0

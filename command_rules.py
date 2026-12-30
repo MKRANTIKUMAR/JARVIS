@@ -68,8 +68,23 @@ def normalize_command(command):
     return re.sub(r"(?:,?\s+(?:please|for me))[.!?]*$", "", text, flags=re.I).strip()
 
 
+_BROWSER_REQUEST = re.compile(
+    r"(?:(?:i want (?:you )?to|i'd like (?:you )?to|kindly) )?"
+    r"(?:open(?: up)?|launch|start|run|bring up|fire up|pull up) "
+    r"(?:(?:my|the|a|whichever|whatever) )?"
+    r"(?:(?P<choice>windows default|default|usual|normal|regular|preferred|favorite|favourite|go-to) )?"
+    r"(?:(?:web|internet) )?browser"
+    r"(?: (?:that |which )?i (?:(?:normally|usually|regularly|always|generally|typically) )?"
+    r"(?:use(?: the most| most(?: often)?)?|prefer|browse with))?"
+)
+
+
 def application_command(command):
     text = command.lower().rstrip(".!?")
+    browser = _BROWSER_REQUEST.fullmatch(" ".join(text.replace("’", "'").split()))
+    if browser:
+        windows_default = browser["choice"] in ("windows default", "default")
+        return {"intent": "open_browser", "windows_default": windows_default}
     if text in APP_ALIASES:
         return {"intent": "open_application", "app_name": APP_ALIASES[text]}
     match = re.fullmatch(

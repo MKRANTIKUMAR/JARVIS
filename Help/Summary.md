@@ -14,6 +14,31 @@ Start each new spoken command with **Hey Jarvis**. Say “Hey Jarvis, check batt
 
 In voice mode, Whisper transcribes speech locally to check the beginning of each utterance. Ignored transcripts are discarded before command processing, logging or conversation storage. Anyone nearby who says the phrase can activate JARVIS. Press F10 to stop microphone input.
 
+## Desktop tasks
+
+Use the examples below in text mode, or prefix them with **Hey Jarvis** in voice mode. Keep the target app visible. In CMD, JARVIS selects the next visible non-terminal window behind the console. Check the app named in the prompt.
+
+| Request | Behavior |
+| --- | --- |
+| `What's on my screen?` or `Look at my screen and explain this error` | Asks before analyzing a single window image with local Qwen3-VL. |
+| `List controls` | Lists up to 25 visible controls exposed by Windows. |
+| `Click Save` | Looks for one exact, visible label. |
+| `Do you see that button? Click it.` | Identifies the button under the pointer or the only available labeled button. Asks which one if ambiguous and confirms before clicking. |
+| `Type "Blue" into Search` | Enters one line into a matching empty field. |
+| `Open Notepad and type Hello` | Opens Notepad, then asks before typing in a blank editor. |
+| `Scroll down`, `Press Tab`, `Press Enter` | Sends the approved key to the selected app. Scrolling uses Page Up or Page Down. |
+| `Open Edge and go to example.com` | Opens a confirmed HTTPS address. Chrome and Firefox also work. |
+| `Open Chrome and search for Python tutorials and open the first result` | Sends the approved search to Google and asks before clicking a suggested visible link. |
+| `Computer task, open the Preferences tab` | Uses visible control labels and local Qwen3 to propose one action at a time. |
+
+For a button reference, keep the pointer over the intended button through confirmation. You can also ask “Hey Jarvis, do you see that button?” and follow up with “Hey Jarvis, click it.” The first question only identifies the button. If several buttons match, give a label or point to the correct one. JARVIS keeps the reference in memory for the next command for up to 30 seconds. A mode change or F8 clears it. It is never added to chat history.
+
+Each action needs your approval. Say “Hey Jarvis, yes” or type `yes`. At a prompt, say “Hey Jarvis, instead click Back” or type `instead click Back` to replace the remaining instructions. F8 cancels a desktop task, including while waiting for the model. F12 exits JARVIS. Cancellation cannot undo completed actions or instantly interrupt a Windows call already in progress.
+
+Tasks operate in one window at a time and stop if the window changes unexpectedly. A plan can propose up to six steps. Windows may block focus changes or expose incomplete information. For example, controls drawn inside a canvas might be invisible to Windows UI Automation. JARVIS checks for a changed view between steps, but a change does not prove the goal was achieved. Check the result, especially before approving Enter or a button that submits data.
+
+Screenshots for analysis stay in memory. JARVIS sends the selected window image or control labels to Ollama on `127.0.0.1:11434` and excludes them from chat memory. The separate `take a screenshot` command still saves a file. Avoid analyzing sensitive windows. F10 pauses microphone input to reduce background work on battery.
+
 ## Conversation memory
 
 Voice and text share one local history per project folder. JARVIS saves each completed AI exchange as text. Restarting JARVIS keeps that history.
@@ -37,11 +62,14 @@ py -3.11 -m venv venv
 
 Ollama runs locally and uses `qwen3:4b` by default. Install the model with `ollama pull qwen3:4b` if missing. Simple commands work without Ollama. Web searches and weather require internet access.
 
+For screen explanations, install the vision model with `ollama pull qwen3-vl:2b`. Desktop planning uses local `qwen3:4b`. Named control actions work without either model.
+
 Whisper loads `base.en` from `whisper_cache/hub` on the first non-silent recording. It can download the model if missing. Speech output uses Windows SAPI5.
 
 ## Maintenance
 
 - `main.py` handles interaction, confirmations, and action dispatch.
+- `desktop_tasks.py` handles desktop instructions and local model requests. `windows_access.py` checks the target window and operates its controls.
 - `conversation_memory.py` stores completed chats and searches them using SQLite FTS5.
 - `command_rules.py` recognizes common commands. `intent_parser.py` handles requests that need Ollama.
 - `tools.py` implements file operations, Windows controls, and online lookups.

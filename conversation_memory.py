@@ -63,6 +63,16 @@ class ConversationMemory:
                  self.session, int(note)),
             )
 
+    def latest_matching_note(self, pattern):
+        """Only explicit user notes can supply a preference, never chat replies."""
+        with self._database() as db:
+            rows = db.execute("SELECT question FROM turns WHERE note = 1 ORDER BY rowid DESC")
+            for row in rows:
+                match = pattern.fullmatch(row["question"].strip())
+                if match:
+                    return match
+        return None
+
     def clear(self):
         with self._database() as db:
             # Remove the full-text index and its stored content together.

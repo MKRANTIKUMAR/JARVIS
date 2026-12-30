@@ -23,6 +23,7 @@ class AssistantTest(unittest.TestCase):
             self.mock(main, name, new=threading.Event())
         self.mock(main, "current_mode", new="voice")
         self.mock(main, "pending_move_source", new=None)
+        self.mock(main, "pending_button", new=None)
         self.mock(main, "_last_web_search_query", new="")
         self.say = self.mock(main, "jarvis_speak")
         self.listen = self.mock(main, "listen", return_value="no")

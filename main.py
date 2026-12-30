@@ -8,6 +8,8 @@ from datetime import datetime
 
 import keyboard
 import ollama
+import browser_choice
+import desktop_tasks
 
 from tools import (
     create_folder,
@@ -62,6 +64,9 @@ mode_lock = threading.Lock()
 mode_changed = threading.Event()
 voice_stop_event = threading.Event()
 shutdown_requested = threading.Event()
+desktop_active = threading.Event()
+desktop_cancelled = threading.Event()
+pending_button = None
 memory = ConversationMemory(MEMORY_PATH)
 
 
@@ -94,12 +99,13 @@ def get_mode():
 
 
 def set_mode(mode):
-    global current_mode
+    global current_mode, pending_button
 
     with mode_lock:
         if current_mode == mode or shutdown_requested.is_set():
             return False
         current_mode = mode
+        pending_button = None
         mode_changed.set()
         if mode == "message":
             voice_stop_event.set()
@@ -117,13 +123,26 @@ def switch_to_message():
 
 
 def stop_jarvis():
+    global pending_button
     with mode_lock:
+        pending_button = None
         shutdown_requested.set()
         voice_stop_event.set()
         mode_changed.set()
 
 
+def stop_desktop_task():
+    global pending_button
+    with mode_lock:
+        pending_button = None
+        if desktop_active.is_set():
+            desktop_cancelled.set()
+            mode_changed.set()
+            voice_stop_event.set()
+
+
 def keyboard_hotkey_listener():
+    keyboard.add_hotkey("f8", stop_desktop_task)
     keyboard.add_hotkey(VOICE_KEY, switch_to_voice)
     keyboard.add_hotkey(MESSAGE_KEY, switch_to_message)
     keyboard.wait(STOP_KEY)
@@ -321,7 +340,7 @@ def get_message_confirmation():
 
             if key == "\r":
                 print()
-                return text.strip().lower()
+                return text.strip()
 
             if key == "\b":
                 if text:
@@ -373,6 +392,12 @@ def ask_confirmation(question):
             # Never approve an action on an unrelated 'yes' in the room.
             answer = wake_command(answer)
             if not answer:
+                return False
+        if desktop_active.is_set():
+            correction = re.fullmatch(r"instead[,\s]+(.+)", answer.strip(), re.I)
+            if correction:
+                raise desktop_tasks.Correction(correction[1])
+            if answer.strip().lower().rstrip(".!?") == "stop":
                 return False
         answer = answer.strip().lower().rstrip(".,!?")
         if answer in ("yes", "yeah", "yep", "sure", "do it", "confirm", "yes please",
@@ -740,6 +765,17 @@ def execute_parsed_intent(parsed, original_command):
     name = parsed.get("file_name")
     app = parsed.get("app_name")
 
+    if intent == "open_browser":
+        try:
+            path, label = browser_choice.resolve(memory, windows_only=parsed["windows_default"])
+        except desktop_tasks.DesktopError as error:
+            jarvis_speak(str(error))
+            return True
+        except _MEMORY_ERRORS:
+            jarvis_speak("I couldn't check your browser preference. Please name a browser.")
+            return True
+        return _confirmed_action(f"Open {label}?", browser_choice.launch, path, label)
+
     if intent == "find_file":
         if name and not any(parsed.get(k) for k in ("time_reference", "file_type", "source")):
             path = find_file(name)
@@ -795,8 +831,47 @@ def execute_parsed_intent(parsed, original_command):
     return None
 
 
+def run_desktop_task(kind, text):
+    global pending_button
+    with mode_lock:
+        if shutdown_requested.is_set():
+            return False
+        mode_changed.clear()
+        desktop_cancelled.clear()
+        desktop_active.set()
+
+    def cancelled():
+        return (desktop_cancelled.is_set() or mode_changed.is_set()
+                or shutdown_requested.is_set())
+
+    try:
+        print("Desktop task  |  F8 cancels  |  Reply 'instead ...' to change the next step.")
+        task = desktop_tasks.DesktopTask(ask_confirmation, cancelled, open_application)
+        message = task.execute(kind, text)
+        with mode_lock:
+            if not cancelled():
+                pending_button = task.pending_button
+    except desktop_tasks.DesktopError as error:
+        message = str(error)
+    except (ollama.ResponseError, ConnectionError, TimeoutError):
+        message = "I couldn't reach the local model. Check Ollama and the installed models."
+    except Exception as error:
+        print(f"Desktop task stopped ({type(error).__name__}).")
+        message = "I couldn't complete this step. Check the active window and try again."
+    finally:
+        with mode_lock:
+            desktop_active.clear()
+            if current_mode == "voice" and not shutdown_requested.is_set():
+                voice_stop_event.clear()
+    if cancelled():
+        print("Desktop task stopped.")
+    else:
+        jarvis_speak(message)
+    return not shutdown_requested.is_set()
+
+
 def process_command(command):
-    global pending_move_source
+    global pending_move_source, pending_button
 
     if shutdown_requested.is_set():
         return False
@@ -805,6 +880,11 @@ def process_command(command):
 
     original = normalize_command(command)
     command = original.lower()
+    with mode_lock:
+        previous_button, pending_button = pending_button, None
+    if previous_button and command.rstrip(" .!?") in ("cancel", "no", "stop", "never mind", "nevermind"):
+        jarvis_speak("Cancelled.")
+        return True
     pending, pending_move_source = pending_move_source, None
     if command.rstrip(".!?") in ("clear conversation history", "clear chat history", "clear memory"):
         return clear_conversation_history()
@@ -821,6 +901,9 @@ def process_command(command):
         return execute_parsed_intent({**pending, "destination": original[3:].strip()}, original)
     if is_current_date_question(command):
         return answer_current_date_question(command)
+    desktop_request = desktop_tasks.request(original, previous_button)
+    if desktop_request:
+        return run_desktop_task(*desktop_request)
 
     # EXIT JARVIS
     # --------------------------------------------------------
@@ -989,6 +1072,7 @@ def main():
     print("              JARVIS ONLINE")
     print("        Local AI Personal Assistant")
     print("=" * 50)
+    print("F8  = stop current desktop task")
     print(f"{VOICE_KEY.upper()}  = switch to Voice mode")
     print(f"{MESSAGE_KEY.upper()} = switch to Message mode")
     print(f"{STOP_KEY.upper()} = stop JARVIS")

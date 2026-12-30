@@ -1,5 +1,7 @@
 In voice mode, start each command below with **Hey Jarvis**. For example, say “Hey Jarvis, open Chrome”. You can also say “Hey Jarvis” and wait for “Yes?” before giving one command. To approve an action by voice, say “Hey Jarvis, yes”. In message mode, use the examples as written.
 
+For screen explanations, named clicks, typing, browser navigation and multi-step commands, see [Desktop tasks](Summary.md#desktop-tasks). Press **F8** to stop a task.
+
 ***🖥️ App Control***
 
 Closing an app requires confirmation and can end all processes with that exact executable name. Save your work first.
@@ -10,6 +12,14 @@ What to say	Example
 
 
 Open an app	"open notepad" / "open chrome" / "open spotify"
+
+**Your usual browser**
+
+- “Open whichever browser I normally use” and “Launch my usual browser” use your latest saved browser preference, or the Windows default if none is saved. JARVIS names the browser and asks for confirmation.
+- “Remember that my preferred browser is Firefox” saves a preference for JARVIS only. You can also name Chrome, Edge, Brave, Opera or Vivaldi.
+- “Open my Windows default browser” bypasses the saved preference once. “Remember that my browser is the Windows default” switches back to following Windows.
+
+JARVIS does not inspect browsing history or change Windows defaults. If it cannot find your preferred browser, it asks you to name one or request the Windows default.
 
 Launch an app	"launch vs code"
 

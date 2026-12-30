@@ -10,17 +10,25 @@ Install Python 3.11 and Ollama. In PowerShell, run these commands from the proje
 py -3.11 -m venv venv
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
 ollama pull qwen3:4b
+ollama pull qwen3-vl:2b
 .\venv\Scripts\python.exe main.py
 ```
 
 ## Voice and text
 
+- **F8** stops the current desktop task and leaves JARVIS running.
 - **F9** selects voice. Say “Hey Jarvis, check battery” or say “Hey Jarvis”, wait for “Yes?”, then start a command within five seconds.
 - **F10** switches to typed commands. No wake phrase is needed.
 - **F12** stops the assistant and cancels pending confirmations.
 - To confirm a spoken action, say “Hey Jarvis, yes”. Say “no” to cancel.
 
 Whisper checks the beginning of each spoken phrase locally. It downloads the English model on first use if needed. The wake phrase does not verify who is speaking.
+
+## Work in a Windows app
+
+Bring an app to the front and say “Hey Jarvis, what's on my screen?” for one local image analysis. Try “Hey Jarvis, list controls” or “Hey Jarvis, click Save” for named Windows controls. For longer requests, try “Hey Jarvis, computer task, find the Preferences tab”. Check each proposed action before approving it. Reply “Hey Jarvis, instead click Cancel” to replace a step.
+
+See the [desktop commands and limits](Help/Summary.md#desktop-tasks) for more examples. Screen analysis runs on demand. It does not stream your desktop.
 
 JARVIS creates an unencrypted `conversations.sqlite3` beside `main.py`. It stays local and Git ignores it. To remove saved chats and notes, say “Hey Jarvis, clear conversation history” and confirm.
 
