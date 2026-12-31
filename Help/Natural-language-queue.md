@@ -1,6 +1,6 @@
 # JARVIS natural language work
 
-Phrases 1 and 2 are complete. Wait for explicit approval before starting phrase 3. Ask for permission before starting each subsequent phrase. Record the approved scope and test result here before moving to the next request.
+Phrases 1 through 3 are implemented. Wait for explicit approval before starting phrase 4. Ask for permission before starting each subsequent phrase. Record the approved scope and test result here before moving to the next request.
 
 Keep JARVIS in CMD. Support ordinary conversational variations in both voice and text, including follow-ups, without requiring a special command like “computer task”. Preserve “Hey Jarvis” in voice mode, the existing memory, confirmations, F8 task cancellation and F12 exit. A stored example is never an instruction to execute.
 
@@ -8,7 +8,7 @@ Keep JARVIS in CMD. Support ordinary conversational variations in both voice and
 | --- | --- | --- | --- |
 | 1 | “Do you see that button? Click it.” | Resolve a reference from the current context, clarify ambiguous targets, and confirm the intended control. | Implemented and tested locally |
 | 2 | “Open whichever browser I normally use.” | Resolve the user's preferred browser or the Windows default without assuming Chrome. | Implemented and tested locally |
-| 3 | “Go back to what we were doing.” | Identify the previous task, summarize where it stopped and confirm before resuming. | Awaiting approval |
+| 3 | “Go back to what we were doing.” | Identify the previous task, summarize where it stopped and confirm before resuming. | Implemented and tested in simulation |
 | 4 | “Fill this entire form for me.” | Preview field mappings, ask for missing values, skip passwords and obtain separate approval before submission. | Pending |
 | 5 | “Click the second button from the left.” | Check visibility and horizontal order, clarify the row when ambiguous, and recheck the button before clicking. | Pending |
 | 6 | “Watch what I'm doing and help me.” | Ask before starting observation, show when it is active, allow immediate stop, and keep screen data out of chat history. | Pending |
@@ -23,4 +23,10 @@ The user approved implementation and a temporary-window test only. A native Wind
 
 The approved launch test used the exact text command and a scripted affirmative response. JARVIS resolved the Windows default browser and opened a new visible window in the foreground. The test supplied no website address and inspected no browsing history. The 12 browser-choice tests used simulated launches and temporary memory. All 97 automated tests passed.
 
-Desktop controls are in `desktop_tasks.py`, `windows_access.py` and `main.py`. Phrase-specific code includes `button_reference.py` and `browser_choice.py`.
+## Phrase 3 verification
+
+The user approved starting the next queued phrase. This change covers one paused desktop task in the current session. The simulated Notepad test stopped with F8 after typing and resumed at Save after separate resume and click approvals. The simulated browser test resumed link selection without repeating the search. Tests also covered paraphrases, changed windows and controls, voice activation, refusal, corrections, the six-step limit and F12.
+
+All 115 tests passed, including 18 phrase 3 tests, on Linux with Python 3.12, simulated Windows imports and paths, and mocked model and voice input. No live Windows app, browser, microphone or model was used. Native Windows testing remains unverified.
+
+Desktop controls are in `desktop_tasks.py`, `windows_access.py` and `main.py`. Phrase-specific code includes `button_reference.py`, `browser_choice.py` and `task_resume.py`.

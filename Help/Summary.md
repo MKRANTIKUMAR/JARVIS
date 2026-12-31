@@ -39,6 +39,18 @@ Tasks operate in one window at a time and stop if the window changes unexpectedl
 
 Screenshots for analysis stay in memory. JARVIS sends the selected window image or control labels to Ollama on `127.0.0.1:11434` and excludes them from chat memory. The separate `take a screenshot` command still saves a file. Avoid analyzing sensitive windows. F10 pauses microphone input to reduce background work on battery.
 
+### Resume a desktop task
+
+If you press F8 or decline a step while JARVIS is asking for approval, look for the resume hint in CMD. For example, if you stopped after typing in Notepad but before clicking Save, JARVIS can continue at Save. It won't reopen Notepad or type the text again.
+
+1. Bring the original window to the front, or place it directly behind CMD in text mode.
+2. Say “Hey Jarvis, go back to what we were doing” or type `resume the task`. Ask “Where did we leave off?” for a summary alone.
+3. Check the summary and confirm to let JARVIS recheck the window. Each action still needs its own approval. If the window, title or requested control has changed, check the app and give a fresh instruction. For a planned task, JARVIS uses the current controls and the steps already sent to suggest what comes next.
+
+JARVIS holds one unfinished desktop task in memory during this session. This can include pending text, the window title, control details and the task goal. A new desktop action replaces it. Say “Hey Jarvis, forget the paused task” to discard it. Clearing history or exiting JARVIS also removes it. Saved chats, notes and examples never supply steps.
+
+Resuming works at action prompts and during local planning once the window has been identified. If Windows may already have received input and JARVIS couldn't verify the outcome, check the app yourself and give a new instruction. Completed tasks, app launches, pointer references and file operations cannot be replayed with this command.
+
 ## Conversation memory
 
 Voice and text share one local history per project folder. JARVIS saves each completed AI exchange as text. Restarting JARVIS keeps that history.
@@ -70,6 +82,7 @@ Whisper loads `base.en` from `whisper_cache/hub` on the first non-silent recordi
 
 - `main.py` handles interaction, confirmations, and action dispatch.
 - `desktop_tasks.py` handles desktop instructions and local model requests. `windows_access.py` checks the target window and operates its controls.
+- `task_resume.py` recognizes resume requests and summarizes in-memory progress.
 - `conversation_memory.py` stores completed chats and searches them using SQLite FTS5.
 - `command_rules.py` recognizes common commands. `intent_parser.py` handles requests that need Ollama.
 - `tools.py` implements file operations, Windows controls, and online lookups.

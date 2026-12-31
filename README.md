@@ -17,6 +17,7 @@ ollama pull qwen3-vl:2b
 ## Voice and text
 
 - **F8** stops the current desktop task and leaves JARVIS running.
+- **“Hey Jarvis, go back to what we were doing.”** JARVIS summarizes the paused desktop task and asks before continuing. [See when you can resume](Help/Summary.md#resume-a-desktop-task).
 - **F9** selects voice. Say “Hey Jarvis, check battery” or say “Hey Jarvis”, wait for “Yes?”, then start a command within five seconds.
 - **F10** switches to typed commands. No wake phrase is needed.
 - **F12** stops the assistant and cancels pending confirmations.

@@ -4,11 +4,13 @@ import re
 import subprocess
 import threading
 import time
+from dataclasses import replace
 from urllib.parse import urlencode, urlsplit
 
 import ollama
 
 from button_reference import ButtonContext, parse_button_request, resolve_button
+from task_resume import TaskProgress
 from windows_access import DesktopError, View, WindowsDesktop, browser_path
 
 
@@ -176,6 +178,7 @@ class DesktopTask:
         self.open_app = open_app
         self.desktop = desktop or WindowsDesktop(cancelled)
         self.pending_button = None
+        self.paused = None
 
     def check(self):
         if self.cancelled():
@@ -208,11 +211,15 @@ class DesktopTask:
             raise results[0]
         return results[0]
 
-    def perform(self, view, step):
+    def perform(self, view, step, progress):
         action, name, value = step
         if action == "type" and (not value.isprintable() or not 1 <= len(value) <= 500):
             raise DesktopError("Type a single line of up to 500 printable characters.")
         control = _match(view, name, action) if action != "press" else None
+        if progress.remaining:
+            if progress.target and progress.target != control:
+                raise DesktopError("That control changed. Please give a new instruction.")
+            self.paused = replace(progress, target=control)
         if action == "type":
             description = f'Type "{value}" into {control.label}'
         elif action == "click":
@@ -220,6 +227,8 @@ class DesktopTask:
         else:
             description = f"Press {value}"
         self.approve(f'{description} in {view.window.app}, "{view.title[:90]}"?')
+        # An interrupted Windows call may already have sent input. Never retry it.
+        self.paused = None
         self.desktop.apply(view, action, control, value)
         time.sleep(0.3)
         self.check()
@@ -249,8 +258,22 @@ class DesktopTask:
         self.desktop.apply(fresh, "click", button, "")
         return f'I clicked the "{button.label}" button.'
 
+    def resume(self, progress):
+        self.paused = progress
+        method = " using local AI" if progress.goal else ""
+        self.approve(f"{progress.summary()} Resume and recheck the visible controls{method}?")
+        if self.desktop.select() != progress.window:
+            raise DesktopError(f"Bring the original {progress.window.app} window forward and ask again.")
+        self.check()
+        view = self.desktop.observe()
+        if view.window != progress.window or view.title != progress.title:
+            raise DesktopError("The window changed. Please return to the original task and ask again.")
+        return self.continue_task(view, progress)
+
     def run(self, kind, text):
         desktop = self.desktop
+        if kind == "resume":
+            return self.resume(text)
         followup = None
         opened = _OPEN.fullmatch(text) if kind == "steps" else None
         window = desktop.select(launching=bool(opened))
@@ -308,38 +331,55 @@ class DesktopTask:
         if kind == "controls":
             return ", ".join(view.describe()[:25]) or "Windows exposed no visible controls."
         if kind == "steps":
-            for index, part in enumerate(parts):
+            progress = TaskProgress(view.window, view.title, remaining=tuple(parts))
+        else:
+            progress = TaskProgress(view.window, view.title, goal=text, link_only=bool(followup))
+        return self.continue_task(view, progress)
+
+    def continue_task(self, view, progress):
+        """Only checkpoint at step boundaries where we have a known window and view."""
+        self.check()
+        if progress.remaining:
+            while progress.remaining:
+                part = progress.remaining[0]
                 if _CONTROLS.match(part):
+                    self.paused = None
                     return ", ".join(view.describe()[:25]) or "No controls found."
                 step = _direct(part)
-                updated = self.perform(view, step)
-                if updated == view and step[0] != "type" and index < len(parts) - 1:
+                updated = self.perform(view, step, progress)
+                if updated == view and step[0] != "type" and len(progress.remaining) > 1:
                     raise DesktopError("I couldn't verify a change. Please check the app before continuing.")
+                # Do not retain text already typed by a direct instruction.
+                sent = ("type", "", "") if step[0] == "type" else step
+                progress = replace(progress, title=updated.title, remaining=progress.remaining[1:],
+                                   history=progress.history + (sent,), target=None)
                 view = updated
             return "I sent the requested input. Please check the window."
 
-        if followup:
+        if progress.link_only:
+            self.paused = progress
             links = tuple(c for c in view.controls if c.kind == "Hyperlink")
             if not links:
                 raise DesktopError("I couldn't identify a visible link. Wait for the page and try 'list controls'.")
-            step = self.infer(_next_step, text, View(view.window, view.title, links), [])
+            step = self.infer(_next_step, progress.goal, View(view.window, view.title, links), [])
             if not step or step[0] != "click" or not any(c.label == step[1] for c in links):
                 raise DesktopError("I couldn't select a result confidently.")
-            self.perform(view, step)
+            self.perform(view, step, progress)
             return "I clicked the link you approved. Please check the page."
 
-        history = []
-        for _ in range(6):
-            desktop.prompt_focus()
-            step = self.infer(_next_step, text, view, history)
+        while len(progress.history) < 6:
+            self.paused = progress
+            self.desktop.prompt_focus()
+            step = self.infer(_next_step, progress.goal, view, progress.history)
             if not step:
+                self.paused = None
                 return "The visible controls suggest the task is complete. Please check the window."
-            if step in history:
+            if step in progress.history:
                 raise DesktopError("I stopped before repeating the same action.")
-            updated = self.perform(view, step)
+            updated = self.perform(view, step, progress)
             if updated == view and step[0] != "type":
                 return "I couldn't verify a visible change, so I stopped."
-            history.append(step)
+            progress = replace(progress, title=updated.title, history=progress.history + (step,))
             view = updated
         return "I reached the six-step limit. Please check the window."
 
@@ -350,6 +390,7 @@ class DesktopTask:
                 try:
                     return self.run(kind, text)
                 except Correction as change:
+                    self.paused = None
                     replacement = request(str(change))
                     if not replacement:
                         raise DesktopError("Task cancelled. Give the new instruction as a separate command.")

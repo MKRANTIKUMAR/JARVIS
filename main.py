@@ -41,6 +41,7 @@ from voice import FOLLOW_UP_SECONDS, listen, speak, wake_command
 from intent_parser import parse_intent
 from config import DEFAULT_CITY, MEMORY_PATH, MODEL_NAME, resolve_destination
 from conversation_memory import ConversationMemory
+from task_resume import task_request
 from command_rules import (
     application_command, file_command, folder_command, is_weather_command,
     looks_like_natural_action, needs_web_search, normalize_command, system_control,
@@ -67,6 +68,7 @@ shutdown_requested = threading.Event()
 desktop_active = threading.Event()
 desktop_cancelled = threading.Event()
 pending_button = None
+paused_task = None
 memory = ConversationMemory(MEMORY_PATH)
 
 
@@ -123,9 +125,10 @@ def switch_to_message():
 
 
 def stop_jarvis():
-    global pending_button
+    global pending_button, paused_task
     with mode_lock:
         pending_button = None
+        paused_task = None
         shutdown_requested.set()
         voice_stop_event.set()
         mode_changed.set()
@@ -362,7 +365,7 @@ def get_message_confirmation():
 def ask_confirmation(question):
     """A mode change or shutdown permanently cancels this prompt."""
     with mode_lock:
-        if shutdown_requested.is_set():
+        if shutdown_requested.is_set() or (desktop_active.is_set() and mode_changed.is_set()):
             return False
         mode_changed.clear()
         mode = current_mode
@@ -736,6 +739,7 @@ def chat_with_memory(question):
 
 
 def clear_conversation_history():
+    global paused_task
     if not ask_confirmation("Permanently clear all saved conversations and notes?"):
         jarvis_speak("Your conversation history is unchanged.")
         return True
@@ -747,6 +751,7 @@ def clear_conversation_history():
         print(f"[Could not clear conversation history: {error}]")
         jarvis_speak("I couldn't clear your conversation history.")
     else:
+        paused_task = None
         jarvis_speak("I cleared your saved conversations and notes.")
     return True
 
@@ -832,7 +837,7 @@ def execute_parsed_intent(parsed, original_command):
 
 
 def run_desktop_task(kind, text):
-    global pending_button
+    global pending_button, paused_task
     with mode_lock:
         if shutdown_requested.is_set():
             return False
@@ -844,6 +849,7 @@ def run_desktop_task(kind, text):
         return (desktop_cancelled.is_set() or mode_changed.is_set()
                 or shutdown_requested.is_set())
 
+    task = None
     try:
         print("Desktop task  |  F8 cancels  |  Reply 'instead ...' to change the next step.")
         task = desktop_tasks.DesktopTask(ask_confirmation, cancelled, open_application)
@@ -860,6 +866,8 @@ def run_desktop_task(kind, text):
         message = "I couldn't complete this step. Check the active window and try again."
     finally:
         with mode_lock:
+            if task and not shutdown_requested.is_set() and kind not in ("controls", "vision"):
+                paused_task = task.paused
             desktop_active.clear()
             if current_mode == "voice" and not shutdown_requested.is_set():
                 voice_stop_event.clear()
@@ -867,11 +875,13 @@ def run_desktop_task(kind, text):
         print("Desktop task stopped.")
     else:
         jarvis_speak(message)
+    if task and task.paused and not shutdown_requested.is_set():
+        print("Say 'Hey Jarvis, resume the task' or type 'resume the task' to continue.")
     return not shutdown_requested.is_set()
 
 
 def process_command(command):
-    global pending_move_source, pending_button
+    global pending_move_source, pending_button, paused_task
 
     if shutdown_requested.is_set():
         return False
@@ -901,6 +911,19 @@ def process_command(command):
         return execute_parsed_intent({**pending, "destination": original[3:].strip()}, original)
     if is_current_date_question(command):
         return answer_current_date_question(command)
+    request = task_request(original, paused=paused_task is not None)
+    if request:
+        if not paused_task:
+            jarvis_speak("I don't have a paused desktop task. What would you like to do?")
+            return True
+        if request == "discard":
+            paused_task = None
+            jarvis_speak("I forgot the paused task.")
+            return True
+        if request == "recap":
+            jarvis_speak(paused_task.summary())
+            return True
+        return run_desktop_task("resume", paused_task)
     desktop_request = desktop_tasks.request(original, previous_button)
     if desktop_request:
         return run_desktop_task(*desktop_request)

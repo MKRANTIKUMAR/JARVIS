@@ -2,6 +2,12 @@ In voice mode, start each command below with **Hey Jarvis**. For example, say �
 
 For screen explanations, named clicks, typing, browser navigation and multi-step commands, see [Desktop tasks](Summary.md#desktop-tasks). Press **F8** to stop a task.
 
+**Resume a desktop task**
+
+- “Where did we leave off?” gives a progress summary when a task is paused.
+- “Go back to what we were doing” or “Pick up where we left off” asks to continue. Approve the resume request, then check each action separately.
+- “Forget the paused task” drops the remaining steps. [See session limits](Summary.md#resume-a-desktop-task).
+
 ***🖥️ App Control***
 
 Closing an app requires confirmation and can end all processes with that exact executable name. Save your work first.
