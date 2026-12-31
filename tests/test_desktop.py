@@ -27,12 +27,96 @@ class DesktopTests(AssistantTest):
         self.local = self.mock(tasks, "local_reply")
         self.listen.return_value = "Hey Jarvis, yes"
 
+    def test_message_mode_screen_search_and_failure_report(self):
+        main.switch_to_message()
+        # Paste the actual CMD inputs, including the mismatched double quotes.
+        keys = iter('whats on my screen\ryes\r“Open Chrome and search for Python tutorials"\ryes\rnot opened\r')
+        self.mock(main.msvcrt, "kbhit", return_value=True)
+        self.mock(main.msvcrt, "getwch", side_effect=keys)
+        self.gui.screenshot.return_value = b"one image"
+        self.local.return_value = "A document."
+        self.mock(tasks, "browser_path", return_value="chrome.exe")
+        launch = self.mock(tasks.subprocess, "Popen")
+
+        main.process_command(main.get_message_command())
+        self.gui.screenshot.assert_called_once()
+        self.say.assert_called_with("A document.")
+        self.gui.reset_mock()
+        main.process_command(main.get_message_command())
+        launch.assert_called_once_with(["chrome.exe", "https://www.google.com/search?q=Python+tutorials"])
+        self.gui.wait_for_app.assert_called_once_with("chrome")
+        # Focus CMD for approval, then leave the browser visible.
+        self.gui.prompt_focus.assert_called_once()
+        main.process_command(main.get_message_command())
+        self.assertIn("retry", self.say.call_args.args[0].lower())
+        launch.assert_called_once()
+        self.chat.assert_not_called()
+        self.open.assert_not_called()
+        self.web.assert_not_called()
+        self.parse.assert_not_called()
+        self.assertFalse(main.memory.path.exists())
+
+    def test_screen_question_variants_require_permission(self):
+        main.switch_to_message()
+        confirm = self.mock(main, "get_message_confirmation", return_value="no")
+        for question in ("whats on my screen", "What’s on my screen?", "what is on my screen",
+                         "Can you tell me what's on my screen?", "“What's on my screen?”"):
+            with self.subTest(question=question):
+                main.process_command(question)
+                confirm.assert_called_once()
+                confirm.reset_mock()
+        self.gui.screenshot.assert_not_called()
+        self.local.assert_not_called()
+        self.chat.assert_not_called()
+
+    def test_outer_quotes_preserve_search_text_and_inner_quotes(self):
+        body = 'Open Chrome and search for "Python and click" tutorials'
+        for text in (f'"{body}"', f'“{body}”', f'“{body}"', f'‘{body}’', f'"Please {body}".'):
+            with self.subTest(text=text):
+                self.assertEqual(tasks.request(text), ("steps", body))
+        self.assertIsNone(tasks.request('What does "Open Chrome and search for Python" mean?'))
+        self.assertEqual(tasks.request('type "Hello"'), ("steps", 'type "Hello"'))
+
+    def test_declining_quoted_search_never_launches(self):
+        self.listen.return_value = "no"
+        launch = self.mock(tasks.subprocess, "Popen")
+        main.process_command('“Open Chrome and search for Python tutorials”')
+        self.listen.assert_called_once()
+        launch.assert_not_called()
+        self.open.assert_not_called()
+        self.chat.assert_not_called()
+
+    def test_browser_errors_do_not_claim_success(self):
+        self.mock(tasks, "browser_path", return_value="chrome.exe")
+        launch = self.mock(tasks.subprocess, "Popen", side_effect=OSError())
+        main.process_command('Open Chrome and search for Python tutorials')
+        self.assertIn("couldn't start", self.say.call_args.args[0])
+        self.gui.wait_for_app.assert_not_called()
+        launch.side_effect = None
+        self.gui.wait_for_app.side_effect = DesktopError("Browser did not come to the front.")
+        main.process_command('Open Chrome and search for Python tutorials')
+        self.say.assert_called_with("Browser did not come to the front.")
+        self.chat.assert_not_called()
+
+    def test_open_failure_does_not_guess_or_replay_a_command(self):
+        for report in ("not opened", "Still not opened.", "It didn't open", "Chrome didn’t open!",
+                       "it is not opening", "nothing opened"):
+            with self.subTest(report=report):
+                main.process_command(report)
+                self.assertIn("retry", self.say.call_args.args[0].lower())
+        self.open.assert_not_called()
+        self.chat.assert_not_called()
+        self.gui.select.assert_not_called()
+        main.process_command("Why isn't Chrome opening?")
+        self.chat.assert_called_once()
+
     def test_visual_question_is_local_and_transient(self):
         self.gui.screenshot.return_value = b"fake image"
         self.local.return_value = "An example error."
         main.process_command("Look at my screen and explain this error")
         self.local.assert_called_once()
         self.assertEqual(self.local.call_args.args[0], tasks.VISION_MODEL)
+        self.assertIn("explain this error", self.local.call_args.args[1])
         self.assertEqual(self.local.call_args.kwargs["image"], b"fake image")
         self.say.assert_called_with("An example error.")
         self.assertFalse(main.memory.path.exists())
@@ -117,6 +201,25 @@ class DesktopTests(AssistantTest):
             self.gui.wait_for_app.assert_called_once_with("chrome")
             self.listen.assert_called_once()
 
+    def test_search_without_for_preserves_quoted_query(self):
+        self.mock(tasks, "browser_path", return_value="chrome.exe")
+        launch = self.mock(tasks.subprocess, "Popen")
+        main.process_command('“Open Chrome and search "Python and click" tutorials”')
+        launch.assert_called_once_with([
+            "chrome.exe", "https://www.google.com/search?q=%22Python+and+click%22+tutorials"])
+        self.listen.assert_called_once()
+        self.gui.apply.assert_not_called()
+
+    def test_smart_quotes_do_not_turn_search_terms_into_actions(self):
+        query = 'search for “Python and click Save”'
+        self.assertEqual(tasks._split_steps(query + " then scroll down"), [query, "scroll down"])
+
+    def test_missing_search_query_does_not_open_a_browser(self):
+        launch = self.mock(tasks.subprocess, "Popen")
+        main.process_command("Open Chrome and search for")
+        launch.assert_not_called()
+        self.assertIn("what you want to search for", self.say.call_args.args[0])
+
     def test_declined_website_does_not_launch(self):
         self.listen.return_value = "no"
         with patch.object(tasks.subprocess, "Popen") as launch:
@@ -150,6 +253,18 @@ class DesktopTests(AssistantTest):
 
 
 class GuardTests(unittest.TestCase):
+    def test_vision_uses_a_longer_response_limit_and_reports_exhaustion(self):
+        with patch.object(tasks.ollama, "Client") as client:
+            chat = client.return_value.__enter__.return_value.chat
+            chat.return_value = {"message": {"content": ""}, "done_reason": "length"}
+            with self.assertRaisesRegex(DesktopError, "response limit"):
+                tasks.describe_image("whats on my screen", b"test image")
+            request = chat.call_args.kwargs
+            self.assertIn("describe this screenshot", request["messages"][0]["content"])
+            self.assertEqual(request["messages"][0]["images"], [b"test image"])
+            tasks.local_reply("qwen3:4b", "plan", structured=True)
+            self.assertGreater(request["options"]["num_predict"], chat.call_args.kwargs["options"]["num_predict"])
+
     def test_reject_dangerous_address(self):
         for url in ("file:///test", "http://a.b", "https://name:secret@a.b", "a.b\nhello"):
             with self.assertRaises(DesktopError):

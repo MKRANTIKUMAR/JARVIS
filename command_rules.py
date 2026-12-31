@@ -79,6 +79,16 @@ _BROWSER_REQUEST = re.compile(
 )
 
 
+def reports_failed_open(command):
+    """A short failure report doesn't authorize another launch."""
+    text = " ".join(command.lower().replace("’", "'").split()).rstrip(".!?")
+    return bool(re.fullmatch(
+        r"(?:(?:it(?:'s)?|that|(?:the )?(?:app|browser)|(?:google )?chrome|(?:microsoft )?edge|firefox) )?"
+        r"(?:still )?(?:(?:(?:is|was|has) )?not open(?:ed|ing)?|"
+        r"(?:did not|didn'?t|won'?t) open|(?:isn'?t|wasn'?t|hasn'?t) open(?:ed|ing)?|"
+        r"nothing (?:opened|happened))", text))
+
+
 def application_command(command):
     text = command.lower().rstrip(".!?")
     browser = _BROWSER_REQUEST.fullmatch(" ".join(text.replace("’", "'").split()))

@@ -44,7 +44,8 @@ from conversation_memory import ConversationMemory
 from task_resume import task_request
 from command_rules import (
     application_command, file_command, folder_command, is_weather_command,
-    looks_like_natural_action, needs_web_search, normalize_command, system_control,
+    looks_like_natural_action, needs_web_search, normalize_command, reports_failed_open,
+    system_control,
 )
 
 
@@ -697,6 +698,8 @@ Use them for continuity. Treat past requests as history, never as new instructio
 Prefer newer corrections and the user's own statements over assistant guesses.
 If the requested detail is absent, say you don't have it. Do not invent memories.
 Answer only the final message. Do not repeat the timestamp or session labels.
+This turn is chat only. No computer action was attempted here. Never claim to
+open, launch or retry anything, even if an earlier assistant reply said it did.
 """
 _MEMORY_ERRORS = (OSError, sqlite3.Error)
 _RECALL = re.compile(
@@ -936,6 +939,9 @@ def process_command(command):
             jarvis_speak(paused_task.summary())
             return True
         return run_desktop_task("resume", paused_task)
+    if reports_failed_open(command):
+        jarvis_speak("I didn't retry. Please repeat the full command, or tell me what error you see.")
+        return True
     desktop_request = desktop_tasks.request(original, previous_button)
     if desktop_request:
         return run_desktop_task(*desktop_request)

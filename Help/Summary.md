@@ -20,7 +20,7 @@ Use the examples below in text mode, or prefix them with **Hey Jarvis** in voice
 
 | Request | Behavior |
 | --- | --- |
-| `What's on my screen?` or `Look at my screen and explain this error` | Asks before analyzing a single window image with local Qwen3-VL. |
+| `What's on my screen?`, `whats on my screen` or `Look at my screen and explain this error` | Asks before analyzing a single window image with local Qwen3-VL. |
 | `List controls` | Lists up to 25 visible controls exposed by Windows. |
 | `Click Save` | Looks for one exact, visible label. |
 | `Click the second button from the left` | Orders visible buttons horizontally and asks which row if several match. |
@@ -29,8 +29,11 @@ Use the examples below in text mode, or prefix them with **Hey Jarvis** in voice
 | `Open Notepad and type Hello` | Opens Notepad, then asks before typing in a blank editor. |
 | `Scroll down`, `Press Tab`, `Press Enter` | Sends the approved key to the selected app. Scrolling uses Page Up or Page Down. |
 | `Open Edge and go to example.com` | Opens a confirmed HTTPS address. Chrome and Firefox also work. |
+| `Open Chrome and search for Python tutorials` | Asks for approval, sends the search to Google in Chrome, then leaves Chrome in front. Switch back to CMD to type again. |
 | `Open Chrome and search for Python tutorials and open the first result` | Sends the approved search to Google and asks before clicking a suggested visible link. |
 | `Computer task, open the Preferences tab` | Uses visible control labels and local Qwen3 to propose one action at a time. |
+
+You can paste a desktop command with straight or curly quotation marks around it. For a browser search, JARVIS checks that the browser comes to the front. It cannot verify that the results loaded. If you type `not opened`, JARVIS asks for the command or error details before any retry.
 
 For a button reference, keep the pointer over the intended button through confirmation. You can also ask “Hey Jarvis, do you see that button?” and follow up with “Hey Jarvis, click it.” The first question only identifies the button. If several buttons match, give a label or point to the correct one. JARVIS keeps the reference in memory for the next command for up to 30 seconds. A mode change or F8 clears it. It is never added to chat history.
 
