@@ -2,6 +2,11 @@ In voice mode, start each command below with **Hey Jarvis**. For example, say �
 
 For screen explanations, named clicks, typing, browser navigation and multi-step commands, see [Desktop tasks](Summary.md#desktop-tasks). Press **F8** to stop a task.
 
+**Choose a button by position**
+
+- “Click the second button from the left” counts visible buttons in the selected window. You can also say “Press the first button from the right in the top row.”
+- If JARVIS asks which row, say “Hey Jarvis, row two” or type `bottom row`. Check the [button details](Summary.md#choose-a-button-by-position) and confirm the click separately.
+
 **Resume a desktop task**
 
 - “Where did we leave off?” gives a progress summary when a task is paused.

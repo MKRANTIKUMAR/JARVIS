@@ -31,6 +31,13 @@ class Control:
 
 
 @dataclass(frozen=True)
+class ButtonBox:
+    control: Control
+    bounds: tuple[int, int, int, int]
+    enabled: bool
+
+
+@dataclass(frozen=True)
 class View:
     window: Window
     title: str
@@ -184,9 +191,12 @@ class WindowsDesktop:
             return None
         return Control(label or role, role, tuple(element.GetRuntimeId()))
 
-    def _elements(self):
+    def _nodes(self):
         root = self.api.ElementFromHandle(self.target.handle)
-        nodes = root.FindAll(self.u.TreeScope_Descendants, self.api.ControlViewCondition)
+        return root.FindAll(self.u.TreeScope_Descendants, self.api.ControlViewCondition)
+
+    def _elements(self):
+        nodes = self._nodes()
         for index in range(min(nodes.Length, 800)):
             self.check()
             try:
@@ -225,14 +235,19 @@ class WindowsDesktop:
         return View(self.target, title, tuple(controls)), values
 
     def button_at_pointer(self, view):
-        """Hit-test the target window. A button may contain a text or icon child."""
-        from ctypes.wintypes import POINT
         import win32api
 
         self._assert_target()
-        point = win32api.GetCursorPos()
+        node = self._button_at(win32api.GetCursorPos())
+        button = self._control(node) if node else None
+        return button if button in view.controls else None
+
+    def _button_at(self, point):
+        """Hit-test the target window. A button may contain a text or icon child."""
+        from ctypes.wintypes import POINT
+
         handle = win32gui.WindowFromPoint(point)
-        if not handle or win32gui.GetAncestor(handle, win32con.GA_ROOT) != view.window.handle:
+        if not handle or win32gui.GetAncestor(handle, win32con.GA_ROOT) != self.target.handle:
             return None
         node = self.api.ElementFromPoint(POINT(*point))
         walker = self.api.ControlViewWalker
@@ -240,10 +255,45 @@ class WindowsDesktop:
             if not node or node.CurrentIsPassword or node.CurrentControlType == self.u.UIA_WindowControlTypeId:
                 break
             if node.CurrentControlType == self.u.UIA_ButtonControlTypeId:
-                button = self._control(node)
-                return button if button in view.controls else None
+                return node
             node = walker.GetParentElement(node)
         return None
+
+    def _visible_button(self, node):
+        if (node.CurrentControlType != self.u.UIA_ButtonControlTypeId
+                or node.CurrentIsOffscreen or node.CurrentIsPassword):
+            return None
+        rect = node.CurrentBoundingRectangle
+        if rect.right <= rect.left or rect.bottom <= rect.top:
+            return None
+        center = ((rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2)
+        hit = self._button_at(center)
+        identity = tuple(node.GetRuntimeId())
+        if not hit or tuple(hit.GetRuntimeId()) != identity:
+            return None
+        if not identity:
+            raise DesktopError("Windows couldn't identify a button reliably. Try a label.")
+        # Unnamed and disabled buttons still occupy a visible position.
+        label = " ".join((node.CurrentName or "").split())[:120]
+        return ButtonBox(Control(label, "Button", identity),
+                         (rect.left, rect.top, rect.right, rect.bottom), bool(node.CurrentIsEnabled))
+
+    def observe_buttons(self):
+        self.focus(self.target)
+        title = win32gui.GetWindowText(self.target.handle)
+        nodes = self._nodes()
+        if nodes.Length > 800:
+            raise DesktopError("There are too many controls to verify button order. Try a label.")
+        boxes = []
+        for index in range(nodes.Length):
+            self.check()
+            box = self._visible_button(nodes.GetElement(index))
+            if box:
+                boxes.append(box)
+        self._assert_target()
+        if win32gui.GetWindowText(self.target.handle) != title:
+            raise DesktopError("The window changed while I checked the buttons.")
+        return View(self.target, title, tuple(b.control for b in boxes)), boxes
 
     def _assert_target(self):
         self.check()
@@ -286,7 +336,7 @@ class WindowsDesktop:
         win32api.mouse_event(win32con.MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
         win32api.mouse_event(win32con.MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
 
-    def apply(self, view, action, control, value):
+    def apply(self, view, action, control, value, *, expected_button=None):
         """Recheck identity after confirmation. Never click guessed coordinates."""
         import keyboard
         self.focus(view.window)
@@ -298,6 +348,8 @@ class WindowsDesktop:
                 raise DesktopError("That control changed before I could use it.")
         self._assert_target()
         if action == "click":
+            if expected_button and self._visible_button(node) != expected_button:
+                raise DesktopError("The button moved or changed. I didn't click.")
             for name, method in (("Invoke", "Invoke"), ("SelectionItem", "Select"),
                                  ("Toggle", "Toggle"), ("ExpandCollapse", "Expand")):
                 pattern = self._pattern(node, name)

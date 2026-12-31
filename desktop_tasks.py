@@ -9,6 +9,7 @@ from urllib.parse import urlencode, urlsplit
 
 import ollama
 
+from button_position import RowChoice, click_by_position, parse_position
 from button_reference import ButtonContext, parse_button_request, resolve_button
 from form_fill import fill_form, parse_form_request
 from task_resume import TaskProgress
@@ -51,6 +52,11 @@ class Correction(Exception):
 def request(text, previous_button=None):
     """Return an explicit desktop request or leave the existing JARVIS routes alone."""
     goal = _TASK.fullmatch(text)
+    position = parse_position(goal[1] if goal else text, previous_button)
+    if position:
+        return "position", position
+    if isinstance(previous_button, RowChoice):
+        previous_button = None
     form = parse_form_request(goal[1] if goal else text)
     if form:
         return "form", form
@@ -283,6 +289,8 @@ class DesktopTask:
         opened = _OPEN.fullmatch(text) if kind == "steps" else None
         window = desktop.select(launching=bool(opened))
         self.check()
+        if kind == "position":
+            return click_by_position(self, text)
         if kind == "form":
             return fill_form(self, window, text)
         if kind == "button":
@@ -303,10 +311,11 @@ class DesktopTask:
                 raise DesktopError("Please split this into tasks of six steps or fewer.")
             search = re.fullmatch(r"(?:search for|look up) (.+)", parts[0], re.I)
             site = re.fullmatch(r"(?:go to|navigate to) (.+)", parts[0], re.I)
-            if search and len(parts) == 2 and re.match(r"^(?:open|click) (?:the )?(?:first|best|top) ", parts[1], re.I):
+            if (search and len(parts) == 2 and not parse_position(parts[1])
+                    and re.match(r"^(?:open|click) (?:the )?(?:first|best|top) ", parts[1], re.I)):
                 followup = parts.pop()
             for index, part in enumerate(parts):
-                if (index == 0 and (search or site)) or _CONTROLS.match(part):
+                if (index == 0 and (search or site)) or _CONTROLS.match(part) or parse_position(part):
                     continue
                 _direct(part)  # Reject unsupported commands before opening another app.
             if search or site:
@@ -352,8 +361,21 @@ class DesktopTask:
                 if _CONTROLS.match(part):
                     self.paused = None
                     return ", ".join(view.describe()[:25]) or "No controls found."
-                step = _direct(part)
-                updated = self.perform(view, step, progress)
+                position = parse_position(part)
+                if position:
+                    self.paused = None
+                    message = click_by_position(self, position, expected_view=view)
+                    if len(progress.remaining) == 1:
+                        return message
+                    if self.pending_button:
+                        return message + " Give the remaining steps separately after this click."
+                    step = ("click", f"button {position.number} from the {position.side}", "")
+                    time.sleep(0.3)
+                    self.check()
+                    updated = self.desktop.observe()
+                else:
+                    step = _direct(part)
+                    updated = self.perform(view, step, progress)
                 if updated == view and step[0] != "type" and len(progress.remaining) > 1:
                     raise DesktopError("I couldn't verify a change. Please check the app before continuing.")
                 # Do not retain text already typed by a direct instruction.

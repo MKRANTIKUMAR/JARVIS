@@ -23,6 +23,7 @@ Use the examples below in text mode, or prefix them with **Hey Jarvis** in voice
 | `What's on my screen?` or `Look at my screen and explain this error` | Asks before analyzing a single window image with local Qwen3-VL. |
 | `List controls` | Lists up to 25 visible controls exposed by Windows. |
 | `Click Save` | Looks for one exact, visible label. |
+| `Click the second button from the left` | Orders visible buttons horizontally and asks which row if several match. |
 | `Do you see that button? Click it.` | Identifies the button under the pointer or the only available labeled button. Asks which one if ambiguous and confirms before clicking. |
 | `Type "Blue" into Search` | Enters one line into a matching empty field. |
 | `Open Notepad and type Hello` | Opens Notepad, then asks before typing in a blank editor. |
@@ -38,6 +39,14 @@ Each action needs your approval. Say “Hey Jarvis, yes” or type `yes`. At a p
 Tasks operate in one window at a time and stop if the window changes unexpectedly. A plan can propose up to six steps. Windows may block focus changes or expose incomplete information. For example, controls drawn inside a canvas might be invisible to Windows UI Automation. JARVIS checks for a changed view between steps, but a change does not prove the goal was achieved. Check the result, especially before approving Enter or a button that submits data.
 
 Screenshots for analysis stay in memory. JARVIS sends the selected window image or control labels to Ollama on `127.0.0.1:11434` and excludes them from chat memory. The separate `take a screenshot` command still saves a file. Avoid analyzing sensitive windows. F10 pauses microphone input to reduce background work on battery.
+
+### Choose a button by position
+
+Say “Hey Jarvis, click the second button from the left” or type `Click the first button from the right in the bottom row`. No pointing is needed.
+
+JARVIS counts button rows from the top of the selected window, including any visible toolbar buttons exposed by Windows. If multiple rows match, JARVIS gives row numbers and candidate labels. Reply with “Hey Jarvis, the top row” or type `row 2` within 30 seconds. A row reply selects the target. Check the label, app, row and direction before confirming. F8, a mode change or a different command clears the pending choice. If a longer task stops to ask which row, give the remaining steps separately after the click.
+
+JARVIS checks which button Windows detects at each button's center. Disabled and unlabeled buttons still count when visible, but JARVIS won't click them. It rechecks the window, button layout and target after approval. If buttons overlap, Windows reports more than 800 controls, or the layout changes, try a fresh request using the button's exact label. Position checks use Windows UI Automation without taking a screenshot or saving button details to chat.
 
 ### Resume a desktop task
 
@@ -97,6 +106,7 @@ Whisper loads `base.en` from `whisper_cache/hub` on the first non-silent recordi
 - `desktop_tasks.py` handles desktop instructions and local model requests. `windows_access.py` checks the target window and operates its controls.
 - `task_resume.py` recognizes resume requests and summarizes in-memory progress.
 - `form_fill.py` matches form requests, collects missing values and verifies approved changes.
+- `button_position.py` orders visible buttons, handles row choices and rechecks the approved layout.
 - `conversation_memory.py` stores completed chats and searches them using SQLite FTS5.
 - `command_rules.py` recognizes common commands. `intent_parser.py` handles requests that need Ollama.
 - `tools.py` implements file operations, Windows controls, and online lookups.
