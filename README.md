@@ -29,6 +29,8 @@ Whisper checks the beginning of each spoken phrase locally. It downloads the Eng
 
 Bring an app to the front and say “Hey Jarvis, what's on my screen?” for one local image analysis. Try “Hey Jarvis, list controls” or “Hey Jarvis, click Save” for named Windows controls. For longer requests, try “Hey Jarvis, computer task, find the Preferences tab”. Check each proposed action before approving it. Reply “Hey Jarvis, instead click Cancel” to replace a step.
 
+Say “Hey Jarvis, fill this entire form for me.” Answer the prompts for visible, empty text fields and review the [form preview in CMD](Help/Summary.md#fill-a-form). JARVIS skips password fields. It only offers to click Submit if you requested submission, and asks again before clicking.
+
 See the [desktop commands and limits](Help/Summary.md#desktop-tasks) for more examples. Screen analysis runs on demand. It does not stream your desktop.
 
 JARVIS creates an unencrypted `conversations.sqlite3` beside `main.py`. It stays local and Git ignores it. To remove saved chats and notes, say “Hey Jarvis, clear conversation history” and confirm.

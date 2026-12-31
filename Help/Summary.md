@@ -51,6 +51,19 @@ JARVIS holds one unfinished desktop task in memory during this session. This can
 
 Resuming works at action prompts and during local planning once the window has been identified. If Windows may already have received input and JARVIS couldn't verify the outcome, check the app yourself and give a new instruction. Completed tasks, app launches, pointer references and file operations cannot be replayed with this command.
 
+### Fill a form
+
+Keep one form and CMD visible. In text mode, keep the form directly behind CMD. In voice mode, bring the form to the front.
+
+1. Say “Hey Jarvis, fill this entire form for me” or type `Fill out this form`. Confirm the app before JARVIS checks the visible fields.
+2. Answer each prompt with a value, `skip` or `cancel`. In voice mode, say “Hey Jarvis, Alex” or “Hey Jarvis, skip”. For precise spelling, start in text mode. You can supply values up front with `Fill this form with Name=Alex, City=Hyderabad`. Use the individual prompts for values containing commas or semicolons.
+3. Review each field and value in CMD. Your approval covers those entries together. JARVIS rechecks the window and field contents before each write. If the form changes or you press F8, check any values already entered. JARVIS can't undo them.
+4. To request submission too, start with “Fill out this form and submit it”. Review the whole form, including any existing values, before confirming the separate Submit prompt. JARVIS requires a single visible, enabled button labeled **Submit** or **Submit form**. Declining leaves the entries in place. Some apps may save data as you type.
+
+This works with visible, empty, writable text fields that Windows exposes with unique labels. JARVIS skips password fields, recognized sensitive labels, duplicate labels and existing entries. Complete dropdowns, checkboxes, off-screen fields and custom controls manually. Check the preview for unrelated fields if the window contains multiple forms.
+
+JARVIS uses the values you provide for this request. It doesn't look them up in chat, send them to a model, or save them for resuming. The preview stays visible in CMD scrollback. Never give JARVIS passwords, payment details or verification codes.
+
 ## Conversation memory
 
 Voice and text share one local history per project folder. JARVIS saves each completed AI exchange as text. Restarting JARVIS keeps that history.
@@ -83,6 +96,7 @@ Whisper loads `base.en` from `whisper_cache/hub` on the first non-silent recordi
 - `main.py` handles interaction, confirmations, and action dispatch.
 - `desktop_tasks.py` handles desktop instructions and local model requests. `windows_access.py` checks the target window and operates its controls.
 - `task_resume.py` recognizes resume requests and summarizes in-memory progress.
+- `form_fill.py` matches form requests, collects missing values and verifies approved changes.
 - `conversation_memory.py` stores completed chats and searches them using SQLite FTS5.
 - `command_rules.py` recognizes common commands. `intent_parser.py` handles requests that need Ollama.
 - `tools.py` implements file operations, Windows controls, and online lookups.

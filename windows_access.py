@@ -1,6 +1,7 @@
 """On-demand access to one visible Windows application through UI Automation."""
 import io
 import os
+import re
 import time
 import winreg
 from dataclasses import dataclass
@@ -45,6 +46,23 @@ BROWSER_NAMES = {
     "chrome": "Google Chrome", "msedge": "Microsoft Edge", "firefox": "Mozilla Firefox",
     "brave": "Brave", "vivaldi": "Vivaldi", "opera": "Opera",
 }
+
+
+_PRIVATE_FIELD = re.compile(
+    r"password|passwd|passcode|passphrase|secret|securitycode|verificationcode|"
+    r"onetime|otp|cvv|cvc|cardnumber|apikey|pincode|^pin$|^pwd$|^2fa$|^mfa$|"
+    r"addressandsearch|typeaurl|searchorenter|searchortype"
+)
+
+
+def _form_field(control):
+    """Exclude sensitive or unlabeled edits before accessing their value pattern."""
+    if control.kind != "Edit" or not control.runtime_id:
+        return False
+    name = "".join(ch for ch in control.label.casefold() if ch.isalnum())
+    if name in ("", "edit", "search", "searchbox", "addressbar") or _PRIVATE_FIELD.search(name):
+        return False
+    return not re.search(r"\b(?:pin|pwd|2fa|mfa)\b", control.label, re.I)
 
 
 def browser_path(app):
@@ -185,6 +203,26 @@ class WindowsDesktop:
         controls = tuple(c for c, _ in self._elements())
         self._assert_target()
         return View(self.target, title, controls)
+
+    def observe_form(self):
+        """Read writable fields locally. Keep values out of general desktop views."""
+        self.focus(self.target)
+        title = win32gui.GetWindowText(self.target.handle)
+        controls, values = [], {}
+        for control, node in self._elements():
+            controls.append(control)
+            if not _form_field(control) or node.CurrentIsPassword:
+                continue
+            try:
+                pattern = self._pattern(node, "Value")
+                if pattern and not pattern.CurrentIsReadOnly:
+                    values[control] = pattern.CurrentValue
+            except (OSError, self.com_error):
+                continue
+        self._assert_target()
+        if win32gui.GetWindowText(self.target.handle) != title:
+            raise DesktopError("The form window changed. Please check the app.")
+        return View(self.target, title, tuple(controls)), values
 
     def button_at_pointer(self, view):
         """Hit-test the target window. A button may contain a text or icon child."""

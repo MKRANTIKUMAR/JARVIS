@@ -8,6 +8,12 @@ For screen explanations, named clicks, typing, browser navigation and multi-step
 - “Go back to what we were doing” or “Pick up where we left off” asks to continue. Approve the resume request, then check each action separately.
 - “Forget the paused task” drops the remaining steps. [See session limits](Summary.md#resume-a-desktop-task).
 
+**Fill a form**
+
+- “Fill this entire form for me” asks for missing values. Answer with “Hey Jarvis, Hyderabad” or “Hey Jarvis, skip” in voice mode.
+- In CMD, try `Fill this form with Name=Alex, City=Hyderabad`. Check the [field preview](Summary.md#fill-a-form) before approving the entries.
+- “Fill out this form and submit it” requires separate approval to click Submit after filling.
+
 ***🖥️ App Control***
 
 Closing an app requires confirmation and can end all processes with that exact executable name. Save your work first.

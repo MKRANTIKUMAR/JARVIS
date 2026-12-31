@@ -10,6 +10,7 @@ from urllib.parse import urlencode, urlsplit
 import ollama
 
 from button_reference import ButtonContext, parse_button_request, resolve_button
+from form_fill import fill_form, parse_form_request
 from task_resume import TaskProgress
 from windows_access import DesktopError, View, WindowsDesktop, browser_path
 
@@ -49,6 +50,10 @@ class Correction(Exception):
 
 def request(text, previous_button=None):
     """Return an explicit desktop request or leave the existing JARVIS routes alone."""
+    goal = _TASK.fullmatch(text)
+    form = parse_form_request(goal[1] if goal else text)
+    if form:
+        return "form", form
     button = parse_button_request(text, previous_button)
     if button:
         return "button", button
@@ -56,7 +61,6 @@ def request(text, previous_button=None):
         return "vision", text
     if _CONTROLS.match(text):
         return "controls", text
-    goal = _TASK.fullmatch(text)
     if goal:
         if _OPEN.match(goal[1]):
             return request(goal[1]) or ("goal", goal[1])
@@ -172,8 +176,9 @@ def _next_step(goal, view, history):
 
 
 class DesktopTask:
-    def __init__(self, confirm, cancelled, open_app, desktop=None):
+    def __init__(self, confirm, cancelled, open_app, desktop=None, *, ask_value=None):
         self.confirm = confirm
+        self.ask_value = ask_value
         self.cancelled = cancelled
         self.open_app = open_app
         self.desktop = desktop or WindowsDesktop(cancelled)
@@ -184,12 +189,12 @@ class DesktopTask:
         if self.cancelled():
             raise DesktopError("Task stopped.")
 
-    def approve(self, text):
+    def approve(self, text, *, declined="Task cancelled."):
         self.check()
         self.desktop.prompt_focus()
         self.check()
         if not self.confirm(text):
-            raise DesktopError("Task cancelled.")
+            raise DesktopError(declined)
         self.check()
 
     def infer(self, operation, *args):
@@ -278,6 +283,8 @@ class DesktopTask:
         opened = _OPEN.fullmatch(text) if kind == "steps" else None
         window = desktop.select(launching=bool(opened))
         self.check()
+        if kind == "form":
+            return fill_form(self, window, text)
         if kind == "button":
             return self.button_request(text)
         if kind == "vision":

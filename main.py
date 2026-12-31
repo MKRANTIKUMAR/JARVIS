@@ -318,8 +318,8 @@ def get_voice_command():
 # CONFIRMATION INPUT
 # ============================================================
 
-def get_message_confirmation():
-    print("Confirm (yes/no): ", end="", flush=True)
+def get_message_confirmation(prompt="Confirm (yes/no): "):
+    print(prompt, end="", flush=True)
 
     text = ""
 
@@ -360,6 +360,17 @@ def get_message_confirmation():
                 print(key, end="", flush=True)
 
         time.sleep(0.03)
+
+
+def ask_form_value(label):
+    """Collect a single value without sending the answer through command routing."""
+    question = f'What should I put in "{label}"?'
+    if get_mode() == "message":
+        return get_message_confirmation(f"{question} Enter a value, skip or cancel: ")
+    jarvis_speak(question + " Say Hey Jarvis followed by the value, skip or cancel.")
+    if mode_changed.is_set() or shutdown_requested.is_set():
+        return None
+    return wake_command(listen(voice_stop_event, speech_timeout=8))
 
 
 def ask_confirmation(question):
@@ -852,7 +863,8 @@ def run_desktop_task(kind, text):
     task = None
     try:
         print("Desktop task  |  F8 cancels  |  Reply 'instead ...' to change the next step.")
-        task = desktop_tasks.DesktopTask(ask_confirmation, cancelled, open_application)
+        task = desktop_tasks.DesktopTask(ask_confirmation, cancelled, open_application,
+                                         ask_value=ask_form_value)
         message = task.execute(kind, text)
         with mode_lock:
             if not cancelled():
