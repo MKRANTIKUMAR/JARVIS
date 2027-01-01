@@ -4,8 +4,8 @@ For screen explanations, named clicks, typing, browser navigation and multi-step
 
 **Choose a button by position**
 
-- “Click the second button from the left” counts visible buttons in the selected window. You can also say “Press the first button from the right in the top row.”
-- If JARVIS asks which row, say “Hey Jarvis, row two” or type `bottom row`. Check the [button details](Summary.md#choose-a-button-by-position) and confirm the click separately.
+- “Click the second button from the left” counts visible buttons in a row. In browsers JARVIS counts page buttons and skips the toolbar. You can also say “Press the first button from the right in the top row.”
+- If JARVIS asks which row, say “Hey Jarvis, row two”, type `bottom row`, or repeat a unique label from the choices. Check the [button details](Summary.md#choose-a-button-by-position) and confirm the click separately.
 
 **Resume a desktop task**
 

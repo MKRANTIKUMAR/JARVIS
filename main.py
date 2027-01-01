@@ -793,7 +793,8 @@ def execute_parsed_intent(parsed, original_command):
         except _MEMORY_ERRORS:
             jarvis_speak("I couldn't check your browser preference. Please name a browser.")
             return True
-        return _confirmed_action(f"Open {label}?", browser_choice.launch, path, label)
+        return _confirmed_action(f"Open {label}?", browser_choice.launch, path, label,
+                                 shutdown_requested.is_set)
 
     if intent == "find_file":
         if name and not any(parsed.get(k) for k in ("time_reference", "file_type", "source")):

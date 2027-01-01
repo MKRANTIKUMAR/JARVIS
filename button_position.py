@@ -57,6 +57,15 @@ def parse_position(text, previous=None):
         answer = _ANSWER.fullmatch(text)
         if answer:
             return Position(previous.number, previous.side, answer[1], previous)
+        # Users often repeat the proposed label instead of the row number.
+        offset = previous.number - 1 if previous.side == "left" else -previous.number
+        matches = [i for i, row in enumerate(previous.rows, 1)
+                   if len(row) >= previous.number and row[offset].control.label
+                   and row[offset].control.label.casefold() == text.strip('"“”')]
+        if len(matches) == 1:
+            return Position(previous.number, previous.side, f"row {matches[0]}", previous)
+        if matches:
+            return Position(previous.number, previous.side, previous=previous)
         # A vague reply cannot switch from row selection to pointer targeting.
         button = parse_button_request(text)
         if text in ("that one", "yes") or (button and button.click):

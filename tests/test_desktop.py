@@ -260,9 +260,11 @@ class GuardTests(unittest.TestCase):
             with self.assertRaisesRegex(DesktopError, "response limit"):
                 tasks.describe_image("whats on my screen", b"test image")
             request = chat.call_args.kwargs
-            self.assertIn("describe this screenshot", request["messages"][0]["content"])
+            self.assertIn("describe this screenshot", request["messages"][0]["content"].lower())
             self.assertEqual(request["messages"][0]["images"], [b"test image"])
             tasks.local_reply("qwen3:4b", "plan", structured=True)
+            self.assertEqual(chat.call_args.kwargs["options"]["temperature"], 0)
+            self.assertGreater(request["options"]["repeat_penalty"], 1)
             self.assertGreater(request["options"]["num_predict"], chat.call_args.kwargs["options"]["num_predict"])
 
     def test_reject_dangerous_address(self):

@@ -29,7 +29,7 @@ class FormTests(AssistantTest):
         gui._assert_target = gui.check
         gui._pattern = Mock(side_effect=lambda node, name: node.pattern)
         self.nodes = []
-        gui._elements = lambda: ((control, node) for node in self.nodes
+        gui._elements = lambda **kwargs: ((control, node) for node in self.nodes
                                  if (control := gui._control(node)) is not None)
         self.mock(desktop_tasks, "WindowsDesktop", return_value=gui)
         self.local = self.mock(desktop_tasks, "local_reply")
@@ -120,6 +120,26 @@ class FormTests(AssistantTest):
         self.button.pattern.Invoke.assert_not_called()
         self.assertIn("All fields skipped", self.say.call_args.args[0])
 
+    def test_delayed_browser_value_is_read_again_without_retyping(self):
+        self.name.pattern.SetValue.side_effect = None
+        def publish(_):
+            self.name.pattern.CurrentValue = "Alex"
+        self.mock(windows_access.time, "sleep", side_effect=publish)
+        self.typed(PHRASE, "yes", "Alex", "Hyderabad", "yes")
+        self.name.pattern.SetValue.assert_called_once_with("Alex")
+        self.city.pattern.SetValue.assert_called_once_with("Hyderabad")
+        self.assertIn("filled 2 fields", self.say.call_args.args[0])
+        self.button.pattern.Invoke.assert_not_called()
+
+    def test_unverified_write_stops_before_next_field_without_retry(self):
+        self.name.pattern.SetValue.side_effect = None
+        self.mock(windows_access.time, "sleep")
+        self.typed(SUBMIT, "yes", "Alex", "Hyderabad", "yes", "yes")
+        self.name.pattern.SetValue.assert_called_once_with("Alex")
+        self.city.pattern.SetValue.assert_not_called()
+        self.button.pattern.Invoke.assert_not_called()
+        self.assertIn("couldn't verify", self.say.call_args.args[0])
+
     def test_no_eligible_fields_do_not_offer_submission(self):
         self.name.CurrentIsPassword = True
         self.city.pattern.CurrentValue = "Existing"
@@ -138,6 +158,33 @@ class FormTests(AssistantTest):
         self.name.pattern.SetValue.assert_not_called()
         self.city.pattern.SetValue.assert_not_called()
         self.button.pattern.Invoke.assert_not_called()
+
+    def test_standalone_submit_confirms_without_filling_or_using_chat(self):
+        self.name.pattern.CurrentValue = "Ada"
+        replies = self.typed("Submit the form", "y", "y")
+        self.assertEqual(replies.call_count, 2)
+        self.name.pattern.SetValue.assert_not_called()
+        self.city.pattern.SetValue.assert_not_called()
+        self.button.pattern.Invoke.assert_called_once_with()
+        self.chat.assert_not_called()
+        self.assertIn("I clicked Submit", self.say.call_args.args[0])
+
+    def test_standalone_submit_can_be_declined_after_inspection(self):
+        self.typed("Submit this form", "yes", "no")
+        self.button.pattern.Invoke.assert_not_called()
+        self.assertIn("left the form unsubmitted", self.say.call_args.args[0])
+
+    def test_standalone_submit_rechecks_values_after_approval(self):
+        def reply():
+            if answers.call_count == 2:
+                self.city.pattern.CurrentValue = "Changed"
+            return "yes"
+
+        main.switch_to_message()
+        answers = self.mock(main, "get_message_confirmation", side_effect=reply)
+        main.process_command("Submit the form")
+        self.button.pattern.Invoke.assert_not_called()
+        self.assertIn("form changed", self.say.call_args.args[0])
 
     def test_skip_secrets_unlabeled_existing_readonly_and_hidden(self):
         secrets = [self.node("Account", password=True), self.node("Confirm Password"),

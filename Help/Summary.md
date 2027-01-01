@@ -18,10 +18,14 @@ In voice mode, Whisper transcribes speech locally to check the beginning of each
 
 Use the examples below in text mode, or prefix them with **Hey Jarvis** in voice mode. Keep the target app visible. In CMD, JARVIS selects the next visible non-terminal window behind the console. Check the app named in the prompt.
 
+For a screen description, open the page you want to read and switch directly to CMD. Type `whats on my screen`, check the app name and type `y` or `yes`. Leave CMD in front while JARVIS reads the selected window. If Windows reports a password field in that background window, JARVIS stops. If the first image is black, JARVIS asks the same window to render again. It never falls back to capturing the whole desktop.
+
+After an update, press **F12** and wait for **JARVIS OFFLINE**. At the Windows command prompt in `C:\JARVIS`, run `venv\Scripts\python.exe main.py` and press **F10**. The updated screen prompt says “without switching windows”. Switching modes alone doesn't load Python code changes.
+
 | Request | Behavior |
 | --- | --- |
 | `What's on my screen?`, `whats on my screen` or `Look at my screen and explain this error` | Asks before analyzing a single window image with local Qwen3-VL. |
-| `List controls` | Lists up to 25 visible controls exposed by Windows. |
+| `List controls` | Reads up to 25 visible control labels without switching windows or taking a screenshot. When Windows exposes the browser page separately, JARVIS lists its controls and skips browser toolbars. |
 | `Click Save` | Looks for one exact, visible label. |
 | `Click the second button from the left` | Orders visible buttons horizontally and asks which row if several match. |
 | `Do you see that button? Click it.` | Identifies the button under the pointer or the only available labeled button. Asks which one if ambiguous and confirms before clicking. |
@@ -39,15 +43,26 @@ For a button reference, keep the pointer over the intended button through confir
 
 Each action needs your approval. Say “Hey Jarvis, yes” or type `yes`. At a prompt, say “Hey Jarvis, instead click Back” or type `instead click Back` to replace the remaining instructions. F8 cancels a desktop task, including while waiting for the model. F12 exits JARVIS. Cancellation cannot undo completed actions or instantly interrupt a Windows call already in progress.
 
-Tasks operate in one window at a time and stop if the window changes unexpectedly. A plan can propose up to six steps. Windows may block focus changes or expose incomplete information. For example, controls drawn inside a canvas might be invisible to Windows UI Automation. JARVIS checks for a changed view between steps, but a change does not prove the goal was achieved. Check the result, especially before approving Enter or a button that submits data.
+Tasks operate in one window at a time and stop if the window changes unexpectedly. A plan can propose up to six steps. Windows may block focus changes or expose incomplete information. If the app stays in front after an action, press **Alt+Tab** to return to CMD and check the result before repeating any command. Controls drawn inside a canvas might be invisible to Windows UI Automation. JARVIS checks for a changed view between steps, but a change does not prove the goal was achieved. Check the result, especially before approving Enter or a button that submits data.
 
 Screenshots for analysis stay in memory. JARVIS sends the selected window image or control labels to Ollama on `127.0.0.1:11434` and excludes them from chat memory. The separate `take a screenshot` command still saves a file. Avoid analyzing sensitive windows. F10 pauses microphone input to reduce background work on battery.
+
+### Check the five phrases
+
+Start JARVIS and press **F10** for message mode. Use only dummy values. If a window stays in front after an action, use **Alt+Tab** to return to CMD before typing a reply.
+
+1. Type `Open whichever browser I normally use`. Verify the browser name and confirm. Check that the browser comes to the front.
+2. Open the [practice form](Practice-form.html) from your local project folder in Chrome. Press **F5** in Chrome to start fresh. Keep the whole form visible beside CMD. Switch directly from Chrome to CMD and type `list controls`. Confirm that it lists Name, City, Note, Save draft, Preview and Submit.
+3. Hover over Preview and type `Do you see that button? Click it.` Keep the pointer still. Confirm only if Preview is named. Its count should reach one.
+4. Type `Type "Hello Jarvis" into Note then click Save draft`. Approve typing. At the Save draft prompt press **F8**. Type `Where did we leave off?` to check the summary, then `Go back to what we were doing`. Approve resuming and the Save draft click separately. The note should appear once and Save draft should show one click.
+5. Type `Fill this entire form for me`. Give Alex for Name and Hyderabad for City. Confirm the preview. The original Note should remain unchanged.
+6. Type `Click the second button from the left`. Check the label before confirming. The final counts should be **Save draft 1**, **Preview 2**, **Submit 0**.
 
 ### Choose a button by position
 
 Say “Hey Jarvis, click the second button from the left” or type `Click the first button from the right in the bottom row`. No pointing is needed.
 
-JARVIS counts button rows from the top of the selected window, including any visible toolbar buttons exposed by Windows. If multiple rows match, JARVIS gives row numbers and candidate labels. Reply with “Hey Jarvis, the top row” or type `row 2` within 30 seconds. A row reply selects the target. Check the label, app, row and direction before confirming. F8, a mode change or a different command clears the pending choice. If a longer task stops to ask which row, give the remaining steps separately after the click.
+JARVIS counts rows from the top. In a browser, it counts buttons inside the visible page and skips the tabs and toolbar. If several rows match, JARVIS gives row numbers and candidate labels. Reply with “Hey Jarvis, the top row”, type `row 2`, or repeat a unique candidate label within 30 seconds. Check the label, app, row and direction before confirming. F8, a mode change or a different command clears the pending choice. If a longer task stops to ask which row, give the remaining steps separately after the click.
 
 JARVIS checks which button Windows detects at each button's center. Disabled and unlabeled buttons still count when visible, but JARVIS won't click them. It rechecks the window, button layout and target after approval. If buttons overlap, Windows reports more than 800 controls, or the layout changes, try a fresh request using the button's exact label. Position checks use Windows UI Automation without taking a screenshot or saving button details to chat.
 

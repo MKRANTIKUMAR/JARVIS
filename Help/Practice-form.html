@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>JARVIS practice form</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#edf2f7;color:#162b43;font:16px/1.45 "Segoe UI",sans-serif}
+main{max-width:680px;margin:clamp(12px,5vh,58px) auto;padding:0 14px}
+header{display:flex;align-items:center;justify-content:space-between;letter-spacing:.12em;font-weight:750;font-size:13px}
+header span{color:#126452;letter-spacing:.025em;background:#d4efe5;border-radius:20px;padding:4px 12px}
+section{background:white;border:1px solid #d9e1ea;border-radius:18px;padding:clamp(14px,4vw,32px);margin:14px 0;box-shadow:0 9px 28px #1738540a}
+h1{font-size:30px;line-height:1.15;letter-spacing:-.03em;margin:0 0 6px}
+p,footer{font-size:14px;color:#496077;margin:0}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin:20px 0}
+.fields div{min-width:0}
+.wide{grid-column:1/-1}
+label{display:block;font-weight:600;font-size:14px;margin-bottom:4px}
+input,button{font:inherit;border-radius:8px;height:44px;width:100%}
+input{border:1px solid #b2c1d3;padding:0 12px;color:#132d45;background:#fbfcff}
+button{border:1px solid #a1b4cb;background:white;color:#173853;cursor:pointer;font-weight:600;line-height:1.1;padding:0 3px}
+button:hover{background:#e4f2ff}
+input:focus,button:focus-visible{outline:3px solid #57b5ff;outline-offset:2px}
+.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.actions div{text-align:center;min-width:0}
+#preview{background:#174cbd;color:white;border-color:#174cbd}
+#preview:hover{background:#113f9e}
+small{display:block;margin-top:7px;color:#496077;font-variant-numeric:tabular-nums}
+#log{padding:13px 15px;background:#eff5ff;color:#183f87;border-radius:8px;margin:18px 0 0;font-size:15px;font-weight:600}
+footer{text-align:center}
+@media(max-width:450px){button{font-size:14px}.actions{gap:6px}h1{font-size:25px}}
+</style>
+</head>
+<body>
+<main>
+  <header>JARVIS<span>Offline test</span></header>
+  <section>
+    <h1>Practice form</h1>
+    <p>Use made-up details. All three buttons only count clicks on this page.</p>
+    <div class="fields">
+      <div><label for="name">Name</label><input id="name" autocomplete="off" spellcheck="false"></div>
+      <div><label for="city">City</label><input id="city" autocomplete="off" spellcheck="false"></div>
+      <div class="wide"><label for="note">Note</label><input id="note" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <div class="actions">
+      <div><button type="button" id="save">Save draft</button><small>0 clicks</small></div>
+      <div><button type="button" id="preview">Preview</button><small>0 clicks</small></div>
+      <div><button type="button" id="submit">Submit</button><small>0 clicks</small></div>
+    </div>
+    <div id="log" role="status">Ready. No buttons clicked yet.</div>
+  </section>
+  <footer>Press F5 in this window to clear the fields and counters.</footer>
+</main>
+<script>
+for (const field of document.querySelectorAll("input")) field.value = "";
+for (const button of document.querySelectorAll("button")) {
+  let count = 0;
+  button.addEventListener("click", () => {
+    count += 1;
+    button.nextElementSibling.textContent = count === 1 ? "1 click" : count + " clicks";
+    document.getElementById("log").textContent = button.textContent + " clicked. No data saved or sent.";
+  });
+}
+</script>
+</body>
+</html>

@@ -4,6 +4,7 @@ import os
 import re
 import time
 import winreg
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 
 import psutil
@@ -14,6 +15,10 @@ import win32process
 
 class DesktopError(Exception):
     """An instruction that cannot be completed safely in the current window."""
+
+
+class _SwitchDenied(DesktopError):
+    """Windows refused to bring an otherwise valid window to the front."""
 
 
 @dataclass(frozen=True)
@@ -103,6 +108,75 @@ def _visible(handle):
             and win32gui.GetClassName(handle) not in ("Shell_TrayWnd", "Progman", "WorkerW"))
 
 
+def wait_for_window(app, cancelled=None):
+    """Check Windows after a launch, including browsers reusing a running process."""
+    for _ in range(50):
+        if cancelled and cancelled():
+            raise DesktopError("Task stopped.")
+        handle = win32gui.GetForegroundWindow()
+        try:
+            if handle and _visible(handle):
+                window = _window(handle)
+                if window.app == app:
+                    return window
+        except (win32gui.error, OSError, psutil.Error, DesktopError):
+            # A startup window may disappear while it is being identified.
+            pass
+        time.sleep(0.1)
+    raise DesktopError("The expected app didn't come to the front. I stopped there.")
+
+
+@contextmanager
+def _physical_pixels():
+    """Use UI Automation's physical pixels for Win32 lookups on scaled displays."""
+    import ctypes
+
+    dpi = ctypes.WinDLL("user32", use_last_error=True).SetThreadDpiAwarenessContext
+    dpi.argtypes = (ctypes.c_void_p,)
+    dpi.restype = ctypes.c_void_p
+    previous = dpi(-4)  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+    if not previous:
+        raise DesktopError("Windows couldn't verify display scaling. I stopped.")
+    try:
+        yield
+    finally:
+        dpi(previous)
+
+
+@_physical_pixels()
+def _render_window(handle):
+    """Ask a GPU-rendered window to paint itself, without copying the desktop."""
+    import ctypes
+    from ctypes import wintypes
+    import win32ui
+    from PIL import Image
+
+    paint = ctypes.WinDLL("user32").PrintWindow
+    paint.argtypes = (wintypes.HWND, wintypes.HDC, wintypes.UINT)
+    paint.restype = wintypes.BOOL
+    try:
+        with ExitStack() as cleanup:
+            left, top, right, bottom = win32gui.GetWindowRect(handle)
+            width, height = right - left, bottom - top
+            if width <= 0 or height <= 0:
+                raise DesktopError("The window is too small to capture.")
+            dc = win32gui.GetWindowDC(handle)
+            cleanup.callback(win32gui.ReleaseDC, handle, dc)
+            source = win32ui.CreateDCFromHandle(dc)
+            buffer = source.CreateCompatibleDC()
+            cleanup.callback(buffer.DeleteDC)
+            bitmap = win32ui.CreateBitmap()
+            bitmap.CreateCompatibleBitmap(source, width, height)
+            cleanup.callback(win32gui.DeleteObject, bitmap.GetHandle())
+            old = buffer.SelectObject(bitmap)
+            cleanup.callback(buffer.SelectObject, old)
+            if not paint(handle, buffer.GetSafeHdc(), 2):  # PW_RENDERFULLCONTENT
+                raise DesktopError("Windows couldn't capture this window. Try another visible window.")
+            return Image.frombytes("RGB", (width, height), bitmap.GetBitmapBits(True), "raw", "BGRX", 0, 1)
+    except win32ui.error as error:
+        raise DesktopError("Windows couldn't render the selected window.") from error
+
+
 class WindowsDesktop:
     def __init__(self, cancelled):
         from comtypes import COMError, client
@@ -139,7 +213,7 @@ class WindowsDesktop:
                         if candidate.app not in _EXCLUDED:
                             current = candidate
                             break
-                except (OSError, psutil.Error, DesktopError):
+                except (win32gui.error, OSError, psutil.Error, DesktopError):
                     continue
         if current.app in _EXCLUDED or not _visible(current.handle):
             raise DesktopError("Bring the app you want to use to the front and try again.")
@@ -147,16 +221,7 @@ class WindowsDesktop:
         return current
 
     def wait_for_app(self, app):
-        for _ in range(50):
-            self.check()
-            handle = win32gui.GetForegroundWindow()
-            if handle and _visible(handle):
-                window = _window(handle)
-                if window.app == app:
-                    self.target = window
-                    return
-            time.sleep(0.1)
-        raise DesktopError("The expected app didn't come to the front. I stopped there.")
+        self.target = wait_for_window(app, self.cancelled)
 
     def focus(self, window):
         self.check()
@@ -167,15 +232,26 @@ class WindowsDesktop:
             other = self.terminal if window == self.target else self.target
             if not other or current != other.handle:
                 raise DesktopError("You switched windows. I stopped the task.")
-            win32gui.SetForegroundWindow(window.handle)
+            try:
+                win32gui.SetForegroundWindow(window.handle)
+            except win32gui.error as error:
+                if win32gui.GetForegroundWindow() != window.handle:
+                    raise _SwitchDenied(
+                        f"Windows couldn't switch to {window.app}. Bring it to the front and try again."
+                    ) from error
             time.sleep(0.12)
         self.check()
         if win32gui.GetForegroundWindow() != window.handle:
-            raise DesktopError("Windows didn't switch to the selected app.")
+            raise _SwitchDenied("Windows didn't switch to the selected app.")
 
     def prompt_focus(self):
         if self.terminal and self.target and win32gui.GetForegroundWindow() == self.target.handle:
-            self.focus(self.terminal)
+            try:
+                self.focus(self.terminal)
+            except _SwitchDenied:
+                # Returning to the prompt is optional. Never lose a result or
+                # repeat an action just because Windows kept the app in front.
+                print("Switch back to the JARVIS window with Alt+Tab.")
 
     def _control(self, element):
         role = self.roles.get(element.CurrentControlType)
@@ -191,12 +267,28 @@ class WindowsDesktop:
             return None
         return Control(label or role, role, tuple(element.GetRuntimeId()))
 
-    def _nodes(self):
+    def _nodes(self, *, page_only=False):
         root = self.api.ElementFromHandle(self.target.handle)
+        if page_only and self.target.app in BROWSER_NAMES:
+            # Chrome may initially expose only its toolbar. Never present those
+            # controls as the contents of a form or read the address bar value.
+            document = self.api.CreatePropertyCondition(
+                self.u.UIA_ControlTypePropertyId, self.u.UIA_DocumentControlTypeId)
+            for attempt in range(6):
+                self.check()
+                page = root.FindFirst(self.u.TreeScope_Descendants, document)
+                if page and not page.CurrentIsOffscreen:
+                    root = page
+                    break
+                if attempt < 5:
+                    time.sleep(0.1)
+            else:
+                raise DesktopError("Windows can see the browser but not its page. "
+                                   "Keep the page visible beside CMD and try again.")
         return root.FindAll(self.u.TreeScope_Descendants, self.api.ControlViewCondition)
 
-    def _elements(self):
-        nodes = self._nodes()
+    def _elements(self, *, page_only=False):
+        nodes = self._nodes(page_only=page_only)
         for index in range(min(nodes.Length, 800)):
             self.check()
             try:
@@ -207,19 +299,35 @@ class WindowsDesktop:
             if control:
                 yield control, node
 
-    def observe(self):
+    def observe(self, *, read_only=False, page_only=False):
+        if read_only:
+            return self._read_controls()
         self.focus(self.target)
         title = win32gui.GetWindowText(self.target.handle)
-        controls = tuple(c for c, _ in self._elements())
+        controls = tuple(c for c, _ in self._elements(page_only=page_only))
         self._assert_target()
+        if win32gui.GetWindowText(self.target.handle) != title:
+            raise DesktopError("The window changed while I checked its controls.")
         return View(self.target, title, controls)
+
+    def _read_controls(self):
+        """Read labels through the approved window handle without moving focus."""
+        try:
+            title = self._read_window_title()
+            controls = tuple(c for c, _ in self._elements(page_only=True)
+                             if c.kind != "Text")
+            if self._read_window_title() != title:
+                raise DesktopError("The window changed. I discarded the control list.")
+            return View(self.target, title, controls)
+        except (win32gui.error, self.com_error, psutil.Error, OSError, ValueError) as error:
+            raise DesktopError("I couldn't read the control labels. Keep the app visible and try again.") from error
 
     def observe_form(self):
         """Read writable fields locally. Keep values out of general desktop views."""
         self.focus(self.target)
         title = win32gui.GetWindowText(self.target.handle)
         controls, values = [], {}
-        for control, node in self._elements():
+        for control, node in self._elements(page_only=True):
             controls.append(control)
             if not _form_field(control) or node.CurrentIsPassword:
                 continue
@@ -234,6 +342,7 @@ class WindowsDesktop:
             raise DesktopError("The form window changed. Please check the app.")
         return View(self.target, title, tuple(controls)), values
 
+    @_physical_pixels()
     def button_at_pointer(self, view):
         import win32api
 
@@ -263,11 +372,14 @@ class WindowsDesktop:
         if (node.CurrentControlType != self.u.UIA_ButtonControlTypeId
                 or node.CurrentIsOffscreen or node.CurrentIsPassword):
             return None
-        rect = node.CurrentBoundingRectangle
-        if rect.right <= rect.left or rect.bottom <= rect.top:
-            return None
-        center = ((rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2)
-        hit = self._button_at(center)
+        with _physical_pixels():
+            # The UIA provider can scale its rectangle for the calling thread.
+            # Read it in the same context used by WindowFromPoint.
+            rect = node.CurrentBoundingRectangle
+            if rect.right <= rect.left or rect.bottom <= rect.top:
+                return None
+            center = ((rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2)
+            hit = self._button_at(center)
         identity = tuple(node.GetRuntimeId())
         if not hit or tuple(hit.GetRuntimeId()) != identity:
             return None
@@ -281,7 +393,9 @@ class WindowsDesktop:
     def observe_buttons(self):
         self.focus(self.target)
         title = win32gui.GetWindowText(self.target.handle)
-        nodes = self._nodes()
+        # Count the same controls as "list controls". Browser title bars can
+        # have overlapping bounds and their Close buttons aren't on the page.
+        nodes = self._nodes(page_only=True)
         if nodes.Length > 800:
             raise DesktopError("There are too many controls to verify button order. Try a label.")
         boxes = []
@@ -300,17 +414,53 @@ class WindowsDesktop:
         if _window(win32gui.GetForegroundWindow()) != self.target:
             raise DesktopError("The active app changed. I stopped the task.")
 
-    def screenshot(self):
-        from PIL import ImageGrab
-        self.focus(self.target)
-        if self.api.GetFocusedElement().CurrentIsPassword:
+    def _read_window_title(self):
+        """Validate the foreground and selected windows before and after a read."""
+        self.check()
+        target = self.target
+        if (_window(target.handle) != target or not _visible(target.handle)
+                or _window(win32gui.GetForegroundWindow()) != (self.terminal or target)):
+            raise DesktopError("The window changed. Keep the selected app open and try again.")
+        return win32gui.GetWindowText(target.handle)
+
+    def _check_capture_privacy(self):
+        if self.terminal:
+            # GetFocusedElement would describe CMD. Conservatively exclude any
+            # password field in the selected window without reading its value.
+            root = self.api.ElementFromHandle(self.target.handle)
+            password = self.api.CreatePropertyCondition(self.u.UIA_IsPasswordPropertyId, True)
+            if root.FindFirst(self.u.TreeScope_Subtree, password):
+                raise DesktopError("I won't capture a background window containing a password field.")
+        elif self.api.GetFocusedElement().CurrentIsPassword:
             raise DesktopError("I won't capture a window while a password field is active.")
-        image = ImageGrab.grab(window=self.target.handle)
-        self._assert_target()
-        image.thumbnail((1280, 900))
-        data = io.BytesIO()
-        image.save(data, format="PNG")
-        return data.getvalue()
+
+    def screenshot(self):
+        """Read one approved window by handle, even when CMD stays in front."""
+        from PIL import ImageGrab
+        stage = "verify the selected window"
+        try:
+            title = self._read_window_title()
+            stage = "check the window for password fields"
+            self._check_capture_privacy()
+            stage = "capture the selected window"
+            if self._read_window_title() != title:
+                raise DesktopError("The window changed before capture. Please try again.")
+            with ExitStack() as cleanup:
+                image = cleanup.enter_context(ImageGrab.grab(window=self.target.handle))
+                if image.getbbox() is None:
+                    if self._read_window_title() != title:
+                        raise DesktopError("The selected window changed. Please try again.")
+                    image = cleanup.enter_context(_render_window(self.target.handle))
+                if self._read_window_title() != title:
+                    raise DesktopError("The window changed during capture. I discarded the image.")
+                if image.getbbox() is None:
+                    raise DesktopError("Windows returned a blank image. Bring the app forward and try again.")
+                image.thumbnail((1280, 900))
+                data = io.BytesIO()
+                image.save(data, format="PNG")
+                return data.getvalue()
+        except (win32gui.error, self.com_error, psutil.Error, OSError, ValueError) as error:
+            raise DesktopError(f"I couldn't {stage}. Keep the app visible and try again.") from error
 
     def _pattern(self, node, name):
         pointer = node.GetCurrentPattern(getattr(self.u, "UIA_" + name + "PatternId"))
@@ -318,6 +468,7 @@ class WindowsDesktop:
             return pointer.QueryInterface(getattr(self.u, "IUIAutomation" + name + "Pattern"))
         return None
 
+    @_physical_pixels()
     def _click_verified(self, node, control):
         """Use a mouse click only if Windows hit-tests the same visible control."""
         from ctypes.wintypes import POINT
@@ -366,9 +517,18 @@ class WindowsDesktop:
                     raise DesktopError("That field already contains text. Choose an empty field.")
                 self._assert_target()
                 pattern.SetValue(value)
-                if pattern.CurrentValue != value:
-                    raise DesktopError("I couldn't verify the text. Please check the field.")
-                return
+                # Chromium publishes the new accessibility value asynchronously.
+                # Poll the same field and never repeat a write, even on timeout.
+                for attempt in range(21):
+                    self._assert_target()
+                    if (win32gui.GetWindowText(view.window.handle) != view.title
+                            or node.CurrentIsPassword or tuple(node.GetRuntimeId()) != control.runtime_id):
+                        raise DesktopError("The window or field changed. Please check the last entry.")
+                    if pattern.CurrentValue == value:
+                        return
+                    if attempt < 20:
+                        time.sleep(0.05)
+                raise DesktopError("I sent the text once but couldn't verify it. Check the field before retrying.")
             if view.window.app != "notepad" or control.kind != "Document":
                 raise DesktopError("That field doesn't support safe typing.")
             pattern = self._pattern(node, "Text")

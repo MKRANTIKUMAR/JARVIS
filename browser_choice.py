@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from windows_access import BROWSER_NAMES, browser_path, DesktopError
+from windows_access import BROWSER_NAMES, browser_path, DesktopError, wait_for_window
 
 
 _PREFERENCE = re.compile(
@@ -53,9 +53,13 @@ def resolve(memory, *, windows_only=False):
     return path, f"{name}, your Windows default browser"
 
 
-def launch(path, label):
+def launch(path, label, cancelled=None):
     try:
         subprocess.Popen([str(path)], shell=False)
     except OSError:
         return f"I couldn't start {label}."
-    return f"Opening {label}."
+    try:
+        wait_for_window(path.stem.lower(), cancelled)
+    except DesktopError:
+        return f"I sent the launch request but couldn't verify {label} came to the front."
+    return f"{label} is in front."

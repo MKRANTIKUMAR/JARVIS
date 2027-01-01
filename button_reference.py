@@ -75,6 +75,8 @@ def resolve_button(desktop, view, request):
     pointed = desktop.button_at_pointer(view)
     if pointed in buttons:
         return pointed, True, None
+    if request.name and len(buttons) > 1:
+        raise DesktopError("Several buttons have that label. Point to the one you want and ask again.")
     if len(buttons) == 1:
         return buttons[0], False, None
     return None, False, buttons

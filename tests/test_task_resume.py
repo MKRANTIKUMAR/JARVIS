@@ -34,7 +34,7 @@ class ResumeTests(AssistantTest):
         self.listen.reset_mock()
 
     def test_conversational_variations(self):
-        for text in (PHRASE, "Could you please resume our last task?",
+        for text in (PHRASE, f'“{PHRASE}"', "Could you please resume our last task?",
                      "Let's pick up where we left off.", "Can we get back to what I was working on?",
                      "Hey Jarvis, continue from where we stopped", "Resume it, please.",
                      "Continue the previous task", "Take me back to where we paused."):
@@ -94,6 +94,30 @@ class ResumeTests(AssistantTest):
         main.process_command("continue")
         self.assertEqual(reply.call_count, 2)
         self.gui.apply.assert_called_once_with(VIEW, "click", SAVE, "")
+
+    def test_practice_form_pauses_before_save_and_resumes_once(self):
+        note = Control("Note", "Edit", (20,))
+        save = Control("Save draft", "Button", (21,))
+        view = View(Window(101, 22, "chrome"), "Practice form", (note, save))
+        self.gui.select.return_value = view.window
+        self.gui.observe.return_value = view
+        main.switch_to_message()
+        def replies():
+            yield "y"
+            main.stop_desktop_task()
+            yield "no"
+            yield "y"
+            yield "y"
+        self.mock(main, "get_message_confirmation", side_effect=replies())
+        main.process_command('Type “Hello Jarvis” into Note then click Save draft')
+        self.gui.apply.assert_called_once_with(view, "type", note, "Hello Jarvis")
+        main.process_command("Where did we leave off?")
+        self.assertIn("Save draft", self.say.call_args.args[0])
+        main.process_command(PHRASE)
+        self.assertEqual(self.gui.apply.call_args_list, [
+            call(view, "type", note, "Hello Jarvis"), call(view, "click", save, "")])
+        self.assertIsNone(main.paused_task)
+        self.chat.assert_not_called()
 
     def test_declining_resume_or_unaddressed_yes_prevents_observation(self):
         self.pause()

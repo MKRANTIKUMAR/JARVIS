@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import re
 from textwrap import shorten
 
+from command_rules import unquote_task
 from windows_access import Control, Window
 
 
@@ -20,7 +21,7 @@ _RECAP = re.compile(r"where did (?:we|i|you) (?:leave off|stop|pause)|what were 
 
 def task_request(text, *, paused=False):
     """Recognize complete requests only, including a read-only progress question."""
-    text = " ".join(text.lower().replace("’", "'").split()).rstrip(" .?!")
+    text = " ".join(unquote_task(text).lower().replace("’", "'").split()).rstrip(" .?!")
     # Leave generic conversation follow-ups to chat when no task is pending.
     if not paused and (text in ("continue", "carry on", "continue it", "continue that")
                        or _RECAP.fullmatch(text)):

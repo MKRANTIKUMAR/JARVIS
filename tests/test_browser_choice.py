@@ -21,10 +21,11 @@ class BrowserChoiceTests(AssistantTest):
         self.default = self.mock(browser_choice, "windows_default", return_value=DEFAULT)
         self.named = self.mock(browser_choice, "browser_path", return_value=str(FIREFOX))
         self.launch = self.mock(browser_choice.subprocess, "Popen")
+        self.wait = self.mock(browser_choice, "wait_for_window")
         self.listen.return_value = "Hey Jarvis, yes."
 
     def test_conversational_requests(self):
-        for phrase in (PHRASE, "Could you please launch my usual browser?",
+        for phrase in (PHRASE, f"“{PHRASE}”", "Could you please launch my usual browser?",
                        "Hey Jarvis, open my browser", "Start the browser I use the most",
                        "Open whatever web browser I usually use", "Bring up my preferred browser",
                        "I'd like you to open the browser I normally use, please."):
@@ -123,3 +124,11 @@ class BrowserChoiceTests(AssistantTest):
         self.launch.side_effect = FileNotFoundError
         main.process_command(PHRASE)
         self.assertIn("couldn't start", self.say.call_args.args[0])
+        self.wait.assert_not_called()
+
+    def test_unverified_launch_is_not_claimed_or_repeated(self):
+        self.wait.side_effect = DesktopError("Not in foreground")
+        main.process_command(PHRASE)
+        self.wait.assert_called_once_with("msedge", main.shutdown_requested.is_set)
+        self.assertIn("couldn't verify", self.say.call_args.args[0])
+        self.launch.assert_called_once()

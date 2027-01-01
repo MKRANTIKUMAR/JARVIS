@@ -84,6 +84,15 @@ class ButtonReferenceTests(AssistantTest):
         self.desktop.apply.assert_not_called()
         self.listen.assert_not_called()
 
+    def test_duplicate_label_does_not_pick_an_arbitrary_button(self):
+        self.desktop.observe.return_value = replace(VIEW, controls=(ONE, replace(TWO, label=ONE.label)))
+        self.desktop.button_at_pointer.return_value = None
+        main.process_command(PHRASE)
+        main.process_command("Example A")
+        self.assertIn("Several buttons", self.say.call_args.args[0])
+        self.desktop.apply.assert_not_called()
+        self.listen.assert_not_called()
+
     def test_target_changes_while_awaiting_approval(self):
         for changed in (replace(VIEW, title="Other form"),
                         replace(VIEW, window=Window(99, 20, "fixture")),

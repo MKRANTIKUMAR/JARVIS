@@ -1,4 +1,5 @@
 """Phrase 5 tests use simulated windows, button bounds and hit tests only."""
+from contextlib import contextmanager
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -37,7 +38,7 @@ class PositionTests(AssistantTest):
         gui.wait_for_app = Mock()
         gui.focus = Mock(side_effect=lambda window: gui.check())
         gui._assert_target = gui.check
-        gui._nodes = Mock(side_effect=lambda: SimpleNamespace(
+        gui._nodes = Mock(side_effect=lambda **kwargs: SimpleNamespace(
             Length=len(self.nodes), GetElement=self.nodes.__getitem__))
         gui._pattern = Mock(side_effect=lambda node, name: node.pattern)
         self.gui = gui
@@ -87,6 +88,36 @@ class PositionTests(AssistantTest):
         for mock in (self.chat, self.local, self.parse, self.web, self.screenshot):
             mock.assert_not_called()
 
+    def test_measurement_and_hit_test_share_the_same_display_scale(self):
+        scaled = False
+
+        @contextmanager
+        def pixels():
+            nonlocal scaled
+            scaled = True
+            try:
+                yield
+            finally:
+                scaled = False
+
+        node = self.middle
+
+        class ScaledButton:
+            def __getattr__(self, name):
+                if name == "CurrentBoundingRectangle" and not scaled:
+                    return SimpleNamespace(left=80, top=12, right=130, bottom=37)
+                return getattr(node, name)
+
+        node.CurrentBoundingRectangle = SimpleNamespace(left=100, top=15, right=162, bottom=46)
+        self.mock(windows_access, "_physical_pixels", side_effect=pixels)
+        def hit(point):
+            self.assertTrue(scaled)
+            self.assertEqual(point, (131, 30))
+            return node
+        self.mock(self.gui, "_button_at", side_effect=hit)
+        self.assertIsNotNone(self.gui._visible_button(ScaledButton()))
+        self.assertFalse(scaled)
+
     def test_paraphrases_and_non_commands(self):
         for phrase in ("Can you click on the 2nd button from the left?",
                        "Tap the second one on the left", "Please hit button number two from the left",
@@ -134,6 +165,21 @@ class PositionTests(AssistantTest):
         self.assert_no_clicks()
         main.process_command("The one in the top row")
         self.middle.pattern.Invoke.assert_called_once_with()
+
+    def test_unique_label_selects_offered_row_after_confirmation(self):
+        selected = self.second_row()
+        main.process_command(PHRASE)
+        self.assert_no_clicks()
+        main.process_command("Bottom right")
+        self.listen.assert_called_once()
+        selected.pattern.Invoke.assert_called_once_with()
+
+    def test_duplicate_row_label_stays_ambiguous(self):
+        self.second_row().CurrentName = "Middle"
+        main.process_command(PHRASE)
+        main.process_command("Middle")
+        self.assert_no_clicks()
+        self.listen.assert_not_called()
 
     def test_typed_row_followup_and_cancellation(self):
         self.second_row()

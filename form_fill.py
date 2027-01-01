@@ -11,6 +11,7 @@ from windows_access import DesktopError
 class FormRequest:
     assignments: str
     submit: bool
+    submit_only: bool = False
 
 
 _FORM = re.compile(
@@ -27,6 +28,9 @@ _FORM = re.compile(
 
 def parse_form_request(text):
     text = text.strip()
+    # Allow a separate submission command after fields have already been filled.
+    if re.fullmatch(r"(?:please )?submit(?: the| this| current)? form(?: now)?[ .!?]*", text, re.I):
+        return FormRequest("", submit=True, submit_only=True)
     match = _FORM.fullmatch(text.rstrip(" .!?"))
     if match:
         values = match["values"] or ""
@@ -94,19 +98,15 @@ def _collect_entries(task, fields, supplied):
 def fill_form(task, window, request):
     """Approve an exact set of changes, then independently confirm any submission."""
     supplied = _assignments(request.assignments)
-    task.approve(f"Check visible text fields in {window.app} for empty entries? I'll skip passwords.")
+    if request.submit_only:
+        task.approve(f"Check the visible form and Submit button in {window.app}? I'll skip passwords.")
+    else:
+        task.approve(f"Check visible text fields in {window.app} for empty entries? I'll skip passwords.")
     original, expected = task.desktop.observe_form()
     task.check()
     if original.window != window:
         raise DesktopError("The selected window changed. I stopped.")
     counts = _labels(original)
-    fields = [c for c, value in expected.items()
-              if value == "" and _key(c.label) and counts[_key(c.label)] == 1]
-    if not fields:
-        return "I found no empty, uniquely labeled text fields I can safely fill."
-    entries = _collect_entries(task, fields, supplied)
-    if not entries:
-        return "All fields skipped. I didn't change the form."
 
     def recheck():
         task.check()
@@ -116,6 +116,28 @@ def fill_form(task, window, request):
                 or current != expected or _labels(view) != counts):
             raise DesktopError("The form changed. I stopped. Check any fields already filled.")
         return view
+
+    def submit(view, prefix=""):
+        button = _submit_button(view)
+        task.approve(f'{prefix}Review all values in {window.app}, "{view.title[:90]}". '
+                     f'Click "{button.label}" to submit the form now?',
+                     declined=f"{prefix}I left the form unsubmitted.")
+        fresh = recheck()
+        if _submit_button(fresh) != button:
+            raise DesktopError("The Submit button changed. I didn't click.")
+        task.desktop.apply(fresh, "click", button, "")
+        return "I clicked Submit. Check the page for a confirmation or Submit counter."
+
+    if request.submit_only:
+        return submit(original)
+
+    fields = [c for c, value in expected.items()
+              if value == "" and _key(c.label) and counts[_key(c.label)] == 1]
+    if not fields:
+        return "I found no empty, uniquely labeled text fields I can safely fill."
+    entries = _collect_entries(task, fields, supplied)
+    if not entries:
+        return "All fields skipped. I didn't change the form."
 
     print("\nForm preview in", window.app, json.dumps(original.title, ensure_ascii=False))
     for field, value in entries.items():
@@ -130,12 +152,4 @@ def fill_form(task, window, request):
     result = f"I filled {len(entries)} {'field' if len(entries) == 1 else 'fields'}."
     if not request.submit:
         return f"{result} Review the form before submitting."
-    button = _submit_button(filled)
-    task.approve(f'{result} Review all values in {window.app}, "{filled.title[:90]}". '
-                 f'Click "{button.label}" to submit the form now?',
-                 declined=f"{result} I left the form unsubmitted.")
-    fresh = recheck()
-    if _submit_button(fresh) != button:
-        raise DesktopError("The Submit button changed. I didn't click.")
-    task.desktop.apply(fresh, "click", button, "")
-    return "I clicked Submit. Please check the result."
+    return submit(filled, result + " ")

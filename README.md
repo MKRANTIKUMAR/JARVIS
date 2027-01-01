@@ -27,6 +27,8 @@ Whisper checks the beginning of each spoken phrase locally. It downloads the Eng
 
 ## Work in a Windows app
 
+To try the five desktop phrases, open the [offline practice form](Help/Practice-form.html) from the project folder in Chrome and follow the [Windows checklist](Help/Summary.md#check-the-five-phrases). The buttons count clicks locally. Use sample values only.
+
 Bring an app to the front and say “Hey Jarvis, what's on my screen?” for one local image analysis. Try “Hey Jarvis, list controls” or “Hey Jarvis, click Save” for named Windows controls. For longer requests, try “Hey Jarvis, computer task, find the Preferences tab”. Check each proposed action before approving it. Reply “Hey Jarvis, instead click Cancel” to replace a step.
 
 Try “Hey Jarvis, click the second button from the left.” If several rows match, answer with “Hey Jarvis, the bottom row” or a row number. Check the [button label and position](Help/Summary.md#choose-a-button-by-position) before approving the click.

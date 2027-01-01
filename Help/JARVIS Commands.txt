@@ -14,3 +14,56 @@ Open source files in Notepad
 notepad tools.py
 
 notepad main.py
+
+
+Normal conversation
+
+What time is it?
+Explain Python simply
+Tell me a joke
+What do you remember about me?
+
+
+Browser opening and navigation
+
+Open Chrome
+Open Chrome and search for Python tutorials
+Open Chrome and go to linkedin.com
+
+
+Desktop interaction
+Start with Computer task:
+
+Computer task, list controls
+Computer task, click the Hint button
+Computer task, click the Preview button
+Computer task, type Hello in the search box
+Computer task, press F5
+Computer task, scroll down
+Computer task, fill this form with Name=Kranti, City=Hyderabad
+
+
+Screen analysis
+
+What's on my screen?
+Read the visible text in Chrome
+What buttons are visible?
+JARVIS will ask permission before screenshots or desktop changes.
+Form submission
+Submit the form
+Approve the confirmation, then verify the Submit counter or confirmation message in Chrome.
+
+
+Modes and control
+
+Switch to voice mode
+Switch to message mode
+Stop the current task
+Resume the task
+Exit
+
+
+In voice mode, begin with:
+
+Hey Jarvis, open Chrome
+Hey Jarvis, what's on my screen?

@@ -68,6 +68,15 @@ def normalize_command(command):
     return re.sub(r"(?:,?\s+(?:please|for me))[.!?]*$", "", text, flags=re.I).strip()
 
 
+_QUOTED_TASK = re.compile(r"""(?:["“](.+)["”]|['‘](.+)['’])[.!?]*""")
+
+
+def unquote_task(text):
+    """Unwrap a pasted desktop instruction without changing quotes inside it."""
+    quoted = _QUOTED_TASK.fullmatch(text)
+    return normalize_command(quoted[1] or quoted[2]) if quoted else text
+
+
 _BROWSER_REQUEST = re.compile(
     r"(?:(?:i want (?:you )?to|i'd like (?:you )?to|kindly) )?"
     r"(?:open(?: up)?|launch|start|run|bring up|fire up|pull up) "
@@ -91,7 +100,8 @@ def reports_failed_open(command):
 
 def application_command(command):
     text = command.lower().rstrip(".!?")
-    browser = _BROWSER_REQUEST.fullmatch(" ".join(text.replace("’", "'").split()))
+    browser_text = unquote_task(text).replace("’", "'").rstrip(".!?")
+    browser = _BROWSER_REQUEST.fullmatch(" ".join(browser_text.split()))
     if browser:
         windows_default = browser["choice"] in ("windows default", "default")
         return {"intent": "open_browser", "windows_default": windows_default}
